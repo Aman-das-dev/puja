@@ -92,3 +92,71 @@ export interface ApiResponse<T = unknown> {
 /* ================================================================== */
 
 /** Configurable festival categories supported by PujaSphere. */
+export type FestivalType =
+  | "DURGA_PUJA"
+  | "SARASWATI_PUJA"
+  | "GANESH_PUJA"
+  | "KALI_PUJA"
+  | "LAKSHMI_PUJA"
+  | "RATH_YATRA"
+  | "JAGANNATH_RATH_YATRA"
+  | "DIWALI"
+  | "HOLI"
+  | "CUSTOM"
+  | "OTHER";
+
+/** Committee workspace lifecycle status. */
+export type CommitteeStatus = "ACTIVE" | "SUSPENDED";
+
+/** Committee-scoped roles (separate from global account role). */
+export type CommitteeRole =
+  | "COMMITTEE_ADMIN"
+  | "FINANCE_MANAGER"
+  | "VOLUNTEER_COORDINATOR"
+  | "COMMITTEE_MEMBER"
+  | "VOLUNTEER"
+  | "DONOR";
+
+/** Membership lifecycle status within a specific committee. */
+export type MembershipStatus = "ACTIVE" | "PENDING" | "SUSPENDED" | "REVOKED";
+
+/** Sanitized Committee data returned to the frontend. */
+export interface SafeCommittee {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  festivalTypes: FestivalType[];
+  customFestivalName?: string;
+  logoUrl?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  city: string;
+  state: string;
+  country: string;
+  address?: string;
+  createdBy: string;
+  status: CommitteeStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Sanitized Committee Membership details. */
+export interface SafeCommitteeMembership {
+  id: string;
+  userId: string;
+  committeeId: string;
+  role: CommitteeRole;
+  status: MembershipStatus;
+  joinedAt: string;
+}
+
+/** Composite view of a workspace available to a specific user. */
+export interface UserWorkspace {
+  committee: SafeCommittee;
+  role: CommitteeRole;
+  membershipStatus: MembershipStatus;
+  joinedAt: string;
+}
+
+/** Action types recorded in workspace audit logs. */
