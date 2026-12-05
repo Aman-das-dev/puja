@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------ */
+/* PujaSphere Design Tokens                                           */
+/* Uses an Indian-festival-inspired palette:                          */
+/*   Maroon (deep reds)  → primary text, backgrounds                 */
+/*   Gold (warm yellows) → accents, highlights, borders              */
+/*   Cream               → page backgrounds                          */
+/* ------------------------------------------------------------------ */
+
+@theme inline {
+  /* Maroon palette */
+  --color-maroon-50: #fdf2f4;
+  --color-maroon-100: #fae5e9;
+  --color-maroon-200: #f5ced6;
+  --color-maroon-300: #eba7b5;
+  --color-maroon-400: #dd758d;
+  --color-maroon-500: #cf4d6a;
+  --color-maroon-600: #b83356;
+  --color-maroon-700: #9b2547;
+  --color-maroon-800: #832240;
+  --color-maroon-900: #6e1f39;
+  --color-maroon-950: #3d0b1c;
+
+  /* Gold palette */
+  --color-gold-50: #fdfbf2;
+  --color-gold-100: #fbf4d9;
+  --color-gold-200: #f6e7b0;
+  --color-gold-300: #f0d47d;
+  --color-gold-400: #e8bd4a;
+  --color-gold-500: #dfa527;
+  --color-gold-600: #c8831c;
+  --color-gold-700: #a6621a;
+  --color-gold-800: #884e1d;
+  --color-gold-900: #71411c;
+  --color-gold-950: #42210d;
+
+  /* Cream background */
+  --color-cream-50: #fefdfb;
+  --color-cream-100: #fdf9f0;
+
+  /* Fonts */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ------------------------------------------------------------------ */
+/* Base styles                                                         */
+/* ------------------------------------------------------------------ */
+
+body {
+  background-color: var(--color-cream-50);
+  color: var(--color-maroon-900);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Smooth scrolling for anchor links */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Focus-visible for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--color-maroon-700);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Utility classes                                                     */
+/* ------------------------------------------------------------------ */
+
+/* Decorative gradient backgrounds used in hero and section dividers */
+.gradient-hero {
+  background: linear-gradient(
+    135deg,
+    var(--color-maroon-950) 0%,
+    var(--color-maroon-900) 40%,
+    var(--color-maroon-800) 70%,
+    var(--color-maroon-700) 100%
+  );
+}
+
+/* Subtle animated shimmer for decorative elements */
+@keyframes shimmer {
+  0% { opacity: 0.5; }
+  50% { opacity: 1; }
+  100% { opacity: 0.5; }
+}
+
+.animate-shimmer {
+  animation: shimmer 3s ease-in-out infinite;
+}
