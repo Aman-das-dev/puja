@@ -229,3 +229,67 @@ export interface SafeAuditLog {
 /* ================================================================== */
 
 /** Application lifecycle status for committee membership requests. */
+export type ApplicationStatus = "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+
+/** Approved digital membership status. */
+export type MembershipRecordStatus = "ACTIVE" | "SUSPENDED" | "REVOKED" | "EXPIRED";
+
+/** Sanitized Membership Application returned to authorized users. */
+export interface SafeMembershipApplication {
+  id: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  applicationNumber: string;
+  fullName: string;
+  phone?: string;
+  address?: string;
+  message?: string;
+  status: ApplicationStatus;
+  reviewedBy?: string;
+  reviewedAt?: string | null;
+  reviewNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Sanitized approved Membership Record and Digital Identity. */
+export interface SafeMembership {
+  id: string;
+  userId: string;
+  userName?: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  festivalTypes?: FestivalType[];
+  applicationId?: string;
+  membershipNumber: string;
+  role: CommitteeRole;
+  status: MembershipRecordStatus;
+  issuedAt: string;
+  validUntil?: string | null;
+  approvedBy: string;
+  qrVerificationUrl: string;
+  createdAt: string;
+}
+
+/** Minimal public verification response (zero PII leakage). */
+export interface PublicMembershipVerification {
+  valid: boolean;
+  status: MembershipRecordStatus;
+  memberName: string;
+  membershipNumber: string;
+  committeeName: string;
+  festivalTypes: FestivalType[];
+  issuedAt: string;
+  validUntil?: string | null;
+  verifiedAt: string;
+}
+
+/* ================================================================== */
+/* Phase 5: Puja & Event Management Types                             */
+/* ================================================================== */
+
