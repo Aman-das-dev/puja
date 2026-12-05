@@ -160,3 +160,72 @@ export interface UserWorkspace {
 }
 
 /** Action types recorded in workspace audit logs. */
+export type AuditLogAction =
+  | "WORKSPACE_CREATED"
+  | "WORKSPACE_SETTINGS_UPDATED"
+  | "WORKSPACE_ACCESS_DENIED"
+  | "MEMBERSHIP_APPLICATION_SUBMITTED"
+  | "MEMBERSHIP_APPLICATION_APPROVED"
+  | "MEMBERSHIP_APPLICATION_REJECTED"
+  | "MEMBERSHIP_CARD_DOWNLOADED"
+  | "MEMBERSHIP_STATUS_UPDATED"
+  | "EVENT_CREATED"
+  | "EVENT_UPDATED"
+  | "EVENT_PUBLISHED"
+  | "EVENT_CANCELLED"
+  | "EVENT_COMPLETED"
+  | "EVENT_DELETED"
+  | "VOLUNTEER_APPLICATION_SUBMITTED"
+  | "VOLUNTEER_APPLICATION_APPROVED"
+  | "VOLUNTEER_APPLICATION_REJECTED"
+  | "VOLUNTEER_ASSIGNED"
+  | "VOLUNTEER_UNASSIGNED"
+  | "SHIFT_CREATED"
+  | "SHIFT_UPDATED"
+  | "SHIFT_CANCELLED"
+  | "ATTENDANCE_RECORDED"
+  | "ATTENDANCE_UPDATED"
+  | "DONATION_RECORDED"
+  | "DONATION_VERIFIED"
+  | "DONATION_REJECTED"
+  | "DONATION_CANCELLED"
+  | "DONATION_REFUNDED"
+  | "RECEIPT_ISSUED"
+  | "EXPENSE_RECORDED"
+  | "EXPENSE_APPROVED"
+  | "EXPENSE_REJECTED"
+  | "EXPENSE_CORRECTED"
+  | "FINANCIAL_REPORT_EXPORTED"
+  | "PAYMENT_ORDER_CREATED"
+  | "PAYMENT_VERIFICATION_SUCCEEDED"
+  | "PAYMENT_VERIFICATION_FAILED"
+  | "PAYMENT_CAPTURE_CONFIRMED"
+  | "PAYMENT_FAILED"
+  | "PAYMENT_REFUND_REQUESTED"
+  | "PAYMENT_REFUND_CONFIRMED"
+  | "ANNOUNCEMENT_CREATED"
+  | "ANNOUNCEMENT_PUBLISHED"
+  | "ANNOUNCEMENT_UPDATED"
+  | "ANNOUNCEMENT_CANCELLED"
+  | "NOTIFICATION_PREFERENCES_UPDATED"
+  | "USER_STATUS_UPDATED"
+  | "COMMITTEE_STATUS_UPDATED"
+  | "REPORT_EXPORTED"
+  | "PLATFORM_SETTINGS_UPDATED";
+
+/** Sanitized Audit Log record. */
+export interface SafeAuditLog {
+  id: string;
+  userId: string;
+  committeeId?: string;
+  action: AuditLogAction;
+  metadata?: Record<string, unknown>;
+  ipAddress?: string;
+  createdAt: string;
+}
+
+/* ================================================================== */
+/* Phase 4: Membership Management & Digital ID Cards Types            */
+/* ================================================================== */
+
+/** Application lifecycle status for committee membership requests. */
