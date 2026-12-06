@@ -115,4 +115,70 @@ describe("Email Verification & Delivery Safety", () => {
     });
   });
 
+  describe("Production Safeguards & Error Handling", () => {
+    it("refuses to claim success when SMTP is unconfigured in production", async () => {
+      const origNodeEnv = process.env.NODE_ENV || "test";
+      const origHost = process.env.SMTP_HOST;
+      const origUser = process.env.SMTP_USER;
+      const origPass = process.env.SMTP_PASSWORD;
+
+      Object.assign(process.env, { NODE_ENV: "production" });
+      delete process.env.SMTP_HOST;
+      delete process.env.SMTP_USER;
+      delete process.env.SMTP_PASSWORD;
+
+      const result = await sendVerificationEmail(
+        "prod-unconfigured@email-test.pujasphere.org",
+        "Prod User",
+        generateRandomToken(32)
+      );
+
+      assert.equal(result.success, false);
+      assert.equal(result.mode, "unconfigured");
+      assert.ok(result.error);
+
+      Object.assign(process.env, { NODE_ENV: origNodeEnv });
+      if (origHost) process.env.SMTP_HOST = origHost;
+      if (origUser) process.env.SMTP_USER = origUser;
+      if (origPass) process.env.SMTP_PASSWORD = origPass;
+    });
+
+    it("handles failed SMTP delivery safely with sanitized error", async () => {
+      const origNodeEnv = process.env.NODE_ENV || "test";
+      const origHost = process.env.SMTP_HOST;
+      const origUser = process.env.SMTP_USER;
+      const origPass = process.env.SMTP_PASSWORD;
+      const origPort = process.env.SMTP_PORT;
+
+      Object.assign(process.env, { NODE_ENV: "development" });
+      // Point to an invalid host / port to trigger transport connection failure
+      process.env.SMTP_HOST = "127.0.0.1";
+      process.env.SMTP_PORT = "9999";
+      process.env.SMTP_USER = "test-user";
+      process.env.SMTP_PASSWORD = "secret-smtp-password";
+
+      const result = await sendVerificationEmail(
+        "failed-smtp@email-test.pujasphere.org",
+        "Failed User",
+        generateRandomToken(32)
+      );
+
+      assert.equal(result.success, false);
+      assert.equal(result.mode, "failed");
+      assert.ok(result.error);
+      // Ensure password was not leaked in error string
+      assert.ok(!result.error.includes("secret-smtp-password"));
+
+      Object.assign(process.env, { NODE_ENV: origNodeEnv });
+      delete process.env.SMTP_HOST;
+      delete process.env.SMTP_PORT;
+      delete process.env.SMTP_USER;
+      delete process.env.SMTP_PASSWORD;
+      if (origHost) process.env.SMTP_HOST = origHost;
+      if (origPort) process.env.SMTP_PORT = origPort;
+      if (origUser) process.env.SMTP_USER = origUser;
+      if (origPass) process.env.SMTP_PASSWORD = origPass;
+    });
+  });
+
 });
