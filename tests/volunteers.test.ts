@@ -273,4 +273,193 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
   /* ------------------------------------------------------------------ */
   /* 1. Volunteer Applications & Validations                             */
   /* ------------------------------------------------------------------ */
+  describe("Volunteer Applications & Lifecycles", () => {
+    it("1. allows authenticated user to submit a valid volunteer application", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${regularUser.sessionToken}`,
+          },
+          body: JSON.stringify({
+            areasOfInterest: ["Crowd management", "Prasad distribution"],
+            skills: "First aid certified and previous festival experience",
+            availabilityNotes: "Available all evenings from 6 PM onwards",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.status, "PENDING");
+      assert.equal(data.data.areasOfInterest.length, 2);
+      createdApplicationId = data.data.id;
+
+      // Verify audit log
+      const audit = await AuditLog.findOne({
+        action: "VOLUNTEER_APPLICATION_SUBMITTED",
+        "metadata.applicationId": createdApplicationId,
+      });
+      assert.ok(audit, "VOLUNTEER_APPLICATION_SUBMITTED must be recorded in AuditLog");
+    });
+
+    it("2. rejects duplicate active (PENDING) applications for the same user and committee", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${regularUser.sessionToken}`,
+          },
+          body: JSON.stringify({
+            areasOfInterest: ["Cleanup"],
+          }),
+        }
+      );
+
+      assert.equal(res.status, 409);
+      const data = await res.json();
+      assert.equal(data.success, false);
+      assert.match(data.message, /already have an active pending/i);
+    });
+
+    it("3. denies unauthorized users from reviewing volunteer applications", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications/${createdApplicationId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${volunteer1.sessionToken}`,
+          },
+          body: JSON.stringify({
+            status: "APPROVED",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 403);
+      const data = await res.json();
+      assert.equal(data.success, false);
+    });
+
+    it("4. strictly prevents applicants from approving their own applications", async () => {
+      // Coordinator A submits their own application in Committee A
+      const applyRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            areasOfInterest: ["Logistics"],
+          }),
+        }
+      );
+      assert.equal(applyRes.status, 201);
+      const applyData = await applyRes.json();
+      const ownAppId = applyData.data.id;
+
+      // Coordinator A attempts to self-approve
+      const approveRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications/${ownAppId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            status: "APPROVED",
+          }),
+        }
+      );
+
+      assert.equal(approveRes.status, 403);
+      const approveData = await approveRes.json();
+      assert.match(approveData.message, /Applicants cannot approve or review their own/i);
+    });
+
+    it("5. allows an authorized volunteer coordinator to approve an application", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications/${createdApplicationId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            status: "APPROVED",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.status, "APPROVED");
+
+      // Verify regularUser now has an active VOLUNTEER membership in Committee A
+      const membership = await CommitteeMembership.findOne({
+        userId: regularUser.id,
+        committeeId: committeeA.id,
+        status: "ACTIVE",
+      });
+      assert.ok(membership, "Approved volunteer must have active membership");
+      assert.equal(membership.role, "VOLUNTEER");
+
+      // Verify audit log
+      const audit = await AuditLog.findOne({
+        action: "VOLUNTEER_APPLICATION_APPROVED",
+        "metadata.applicationId": createdApplicationId,
+      });
+      assert.ok(audit, "VOLUNTEER_APPLICATION_APPROVED must be logged in AuditLog");
+    });
+
+    it("6. denies cross-committee volunteer management (Tenant Isolation)", async () => {
+      // Coordinator B attempts to list or update applications for Committee A
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${coordinatorB.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      // Since coordinatorB is not a coordinator of Committee A, they only see their own (empty) applications
+      assert.equal(data.data.applications.length, 0);
+
+      // Coordinator B attempts to assign volunteer in Committee A
+      const assignRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteers/assignments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorB.sessionToken}`,
+          },
+          body: JSON.stringify({
+            userId: volunteer1.id,
+            assignedResponsibility: "Crowd management",
+          }),
+        }
+      );
+      assert.equal(assignRes.status, 403);
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 2. Shifts & Scheduling Validations                                  */
+  /* ------------------------------------------------------------------ */
 });
