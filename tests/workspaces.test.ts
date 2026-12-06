@@ -161,4 +161,209 @@ describe("Phase 3: Multi-Committee Workspaces & Tenant Isolation", () => {
   // -------------------------------------------------------------
   // 2. Workspace Creation Workflow
   // -------------------------------------------------------------
+  describe("Workspace Creation & Administrator Provisioning", () => {
+    it("verified active user creates workspace and receives COMMITTEE_ADMIN role", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "Test Durga Puja Committee A",
+          description: "Premier community puja in Cuttack",
+          festivalTypes: ["DURGA_PUJA", "KALI_PUJA"],
+          city: "Cuttack",
+          state: "Odisha",
+          country: "India",
+          contactEmail: "contact@comm-a.org",
+          contactPhone: "+91 98765 00001",
+        }),
+      });
+
+      assert.equal(res.status, 201);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.equal(body.data.workspace.role, "COMMITTEE_ADMIN");
+      assert.equal(body.data.workspace.committee.name, "Test Durga Puja Committee A");
+
+      committeeA = {
+        id: body.data.workspace.committee.id,
+        slug: body.data.workspace.committee.slug,
+      };
+
+      // Check DB: creator's globalRole remains USER (not elevated to SUPER_ADMIN)
+      const creatorDoc = await User.findById(userA.id);
+      assert.equal(creatorDoc?.globalRole, "USER");
+
+      // Check DB: active membership exists
+      const membership = await CommitteeMembership.findOne({
+        userId: userA.id,
+        committeeId: committeeA.id,
+      });
+      assert.ok(membership);
+      assert.equal(membership.role, "COMMITTEE_ADMIN");
+      assert.equal(membership.status, "ACTIVE");
+
+      // Check DB: audit log created
+      const audit = await AuditLog.findOne({
+        committeeId: committeeA.id,
+        action: "WORKSPACE_CREATED",
+      });
+      assert.ok(audit);
+      assert.equal(audit.userId.toString(), userA.id);
+    });
+
+    it("User B creates their own independent workspace (Committee B)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userB.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "Test Ganesh Puja Committee B",
+          description: "Cultural ganesh mandal in Pune",
+          festivalTypes: ["GANESH_PUJA"],
+          city: "Pune",
+          state: "Maharashtra",
+          country: "India",
+        }),
+      });
+
+      assert.equal(res.status, 201);
+      const body = await res.json();
+      committeeB = {
+        id: body.data.workspace.committee.id,
+        slug: body.data.workspace.committee.slug,
+      };
+
+      const membershipB = await CommitteeMembership.findOne({
+        userId: userB.id,
+        committeeId: committeeB.id,
+      });
+      assert.ok(membershipB);
+      assert.equal(membershipB.role, "COMMITTEE_ADMIN");
+    });
+
+    it("unauthenticated request cannot create workspace (401)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Unauthorized Committee",
+          festivalTypes: ["DURGA_PUJA"],
+          city: "Kolkata",
+          state: "West Bengal",
+        }),
+      });
+      assert.equal(res.status, 401);
+    });
+
+    it("unverified user cannot create workspace (403)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${unverifiedUser.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "Unverified Committee",
+          festivalTypes: ["DURGA_PUJA"],
+          city: "Kolkata",
+          state: "West Bengal",
+        }),
+      });
+      assert.equal(res.status, 403);
+    });
+
+    it("suspended user cannot create workspace (rejected with 401 or 403)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${suspendedUser.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "Suspended Committee",
+          festivalTypes: ["DURGA_PUJA"],
+          city: "Kolkata",
+          state: "West Bengal",
+        }),
+      });
+      assert.ok(
+        res.status === 401 || res.status === 403,
+        `Suspended user must be rejected (got ${res.status})`
+      );
+    });
+
+    it("rejects invalid workspace data missing required fields", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "X", // too short
+          festivalTypes: [], // empty
+        }),
+      });
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.success, false);
+      assert.ok(body.errors);
+    });
+
+    it("rejects custom festival without customFestivalName", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "Custom Festival Without Name",
+          festivalTypes: ["CUSTOM"],
+          city: "Ranchi",
+          state: "Jharkhand",
+        }),
+      });
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.ok(body.errors?.customFestivalName);
+    });
+
+    it("client cannot set arbitrary createdBy or globalRole in body", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+        body: JSON.stringify({
+          name: "Privilege Escalation Test Committee",
+          festivalTypes: ["DURGA_PUJA"],
+          city: "Bhubaneswar",
+          state: "Odisha",
+          createdBy: "650000000000000000000999", // Attempted spoof
+          globalRole: "SUPER_ADMIN",             // Attempted elevation
+        }),
+      });
+      assert.equal(res.status, 201);
+      const body = await res.json();
+
+      // Ensure createdBy is strictly bound to userA
+      const commDoc = await Committee.findById(body.data.workspace.committee.id);
+      assert.equal(commDoc?.createdBy.toString(), userA.id);
+
+      // Ensure userA globalRole was not elevated
+      const userDoc = await User.findById(userA.id);
+      assert.equal(userDoc?.globalRole, "USER");
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 3. Workspace Listing & Membership Scoping
+  // -------------------------------------------------------------
 });
