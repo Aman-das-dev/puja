@@ -207,4 +207,140 @@ describe("Phase 4: Membership Management & Digital ID Cards", () => {
   // -------------------------------------------------------------
   // 1. Membership Application Workflow
   // -------------------------------------------------------------
+  describe("Membership Application Submission", () => {
+    it("verified active user can submit a membership application", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+          },
+          body: JSON.stringify({
+            fullName: "Siddhartha Sen",
+            phone: "+91 98765 11111",
+            address: "Ring Road, Cuttack",
+            message: "I wish to participate in pandal decoration and cultural programs.",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.ok(body.data.application.id);
+      assert.ok(body.data.application.applicationNumber.startsWith("APP-"));
+      assert.equal(body.data.application.status, "PENDING");
+      assert.equal(body.data.application.fullName, "Siddhartha Sen");
+
+      createdAppId = body.data.application.id;
+
+      // Verify Audit Log recorded
+      const audit = await AuditLog.findOne({
+        committeeId: committeeA.id,
+        action: "MEMBERSHIP_APPLICATION_SUBMITTED",
+      });
+      assert.ok(audit);
+      assert.equal(audit.userId.toString(), applicantUser.id);
+    });
+
+    it("duplicate pending application by same user in same committee is rejected (409)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+          },
+          body: JSON.stringify({
+            fullName: "Siddhartha Sen Duplicate",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 409);
+      const body = await res.json();
+      assert.equal(body.success, false);
+      assert.match(body.message, /already have a pending membership application/i);
+    });
+
+    it("unauthenticated user cannot apply (401)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fullName: "Ghost Applicant" }),
+        }
+      );
+      assert.equal(res.status, 401);
+    });
+
+    it("unverified user cannot apply (403)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${unverifiedUser.sessionToken}`,
+          },
+          body: JSON.stringify({ fullName: "Unverified Person" }),
+        }
+      );
+      assert.equal(res.status, 403);
+    });
+
+    it("suspended user cannot apply (rejected with 401 or 403)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${suspendedUser.sessionToken}`,
+          },
+          body: JSON.stringify({ fullName: "Suspended Person" }),
+        }
+      );
+      assert.ok(res.status === 401 || res.status === 403);
+    });
+
+    it("active member cannot apply for membership in the same committee (409)", async () => {
+      // Admin A already has an active membership in Committee A
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({ fullName: "Admin Alpha Self Application" }),
+        }
+      );
+      assert.equal(res.status, 409);
+    });
+
+    it("invalid form data missing fullName is rejected (400)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeB.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+          },
+          body: JSON.stringify({ fullName: " " }),
+        }
+      );
+      assert.equal(res.status, 400);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 2. Administrator Review & Approval Workflows
+  // -------------------------------------------------------------
 });
