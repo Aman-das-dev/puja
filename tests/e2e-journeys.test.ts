@@ -235,4 +235,40 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey B: Volunteer Applicant Isolation
   // -------------------------------------------------------------
+  describe("Journey B: Volunteer Applicant Isolation", () => {
+    it("Registers volunteer with category VOLUNTEER and no fabricated approval/assignment", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Rahul Karmakar",
+          email: "journey.volunteer@example.com",
+          password: "VolunteerPassword123!Safe",
+          confirmPassword: "VolunteerPassword123!Safe",
+          registrationCategory: "VOLUNTEER",
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 201);
+      const user = await User.findOne({ email: "journey.volunteer@example.com" });
+      assert.ok(user);
+      volunteerUserId = user._id.toString();
+      assert.ok(volunteerUserId);
+
+      assert.equal(user.registrationCategory, "VOLUNTEER");
+      assert.equal(user.globalRole, "USER");
+      assert.equal(user.accountStatus, "PENDING_EMAIL_VERIFICATION");
+
+      // Verify no Phase 3 volunteer data fabricated
+      const rawObj = user.toObject() as unknown as Record<string, unknown>;
+      assert.equal(rawObj.shifts, undefined);
+      assert.equal(rawObj.approved, undefined);
+      assert.equal(rawObj.attendance, undefined);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey C: Donor Isolation
+  // -------------------------------------------------------------
 });
