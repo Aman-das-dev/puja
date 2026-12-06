@@ -380,3 +380,37 @@ export async function sendVolunteerApplicationRejectedEmail(
 /**
  * Sends a notification email when a volunteer is assigned to a shift.
  */
+export async function sendShiftAssignedEmail(
+  to: string,
+  name: string,
+  committeeName: string,
+  shiftTitle: string,
+  startTime: string,
+  venue: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `New Shift Assignment: ${shiftTitle} (${committeeName})`;
+  const text = `Hello ${name},\n\nYou have been scheduled for a shift with ${committeeName}.\n\nShift: ${shiftTitle}\nTime: ${startTime}\nVenue: ${venue}\n\nPlease check your volunteer dashboard at: ${env.APP_URL}/workspaces`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\nðŸ“§ [DEV EMAIL] Shift Assigned to ${to} (${shiftTitle} @ ${venue})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
+/**
+ * Sends a notification email when a shift is cancelled.
+ */
