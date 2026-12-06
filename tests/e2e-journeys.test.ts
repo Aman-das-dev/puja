@@ -306,4 +306,26 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey D: Unauthenticated Resource Access
   // -------------------------------------------------------------
+  describe("Journey D: Unauthorized Access Restrictions", () => {
+    it("GET /api/auth/me without session returns 401", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/me`);
+      assert.equal(res.status, 401);
+    });
+
+    it("GET /dashboard without session redirects to /login (307)", async () => {
+      const res = await testFetch(`${BASE_URL}/dashboard`, { redirect: "manual" });
+      assert.equal(res.status, 307);
+      assert.equal(res.headers.get("location"), "/login");
+    });
+
+    it("GET /profile without session redirects to /login (307)", async () => {
+      const res = await testFetch(`${BASE_URL}/profile`, { redirect: "manual" });
+      assert.equal(res.status, 307);
+      assert.equal(res.headers.get("location"), "/login");
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey E: Reusing Expired or Revoked Session
+  // -------------------------------------------------------------
 });
