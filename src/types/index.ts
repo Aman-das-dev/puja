@@ -795,3 +795,114 @@ export interface SafeAnnouncement {
 /* ================================================================== */
 
 /** Committee analytics summary payload. */
+export interface CommitteeAnalyticsData {
+  committee: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+  members: {
+    total: number;
+    active: number;
+    pending: number;
+  };
+  volunteers: {
+    approvedVolunteers: number;
+    totalShifts: number;
+    completedShifts: number;
+    attendedAssignments: number;
+  };
+  events: {
+    total: number;
+    upcoming: number;
+    completed: number;
+    cancelled: number;
+  };
+  finances: {
+    verifiedDonationsPaise: number;
+    pendingDonationsPaise: number;
+    refundedDonationsPaise: number;
+    approvedExpensesPaise: number;
+    pendingExpensesPaise: number;
+    netRecordedBalancePaise: number;
+    formattedVerifiedDonations: string;
+    formattedPendingDonations: string;
+    formattedApprovedExpenses: string;
+    formattedPendingExpenses: string;
+    formattedNetBalance: string;
+    isFinancialModuleActive: boolean;
+  };
+  recentActivity: Array<{
+    id: string;
+    action: string;
+    actorName?: string;
+    actorEmail?: string;
+    timestamp: string;
+    metadata?: Record<string, unknown>;
+  }>;
+}
+
+/** Platform-wide administration analytics payload for SUPER_ADMIN. */
+export interface PlatformAnalyticsData {
+  users: {
+    total: number;
+    active: number;
+    suspended: number;
+    pendingVerification: number;
+  };
+  committees: {
+    total: number;
+    active: number;
+    suspended: number;
+  };
+  memberships: {
+    total: number;
+    active: number;
+  };
+  events: {
+    total: number;
+    published: number;
+  };
+  finances: {
+    totalVerifiedDonationsPaise: number;
+    totalApprovedExpensesPaise: number;
+    formattedTotalDonations: string;
+    formattedTotalExpenses: string;
+  };
+  recentActivity: Array<{
+    id: string;
+    action: string;
+    timestamp: string;
+    userEmail?: string;
+    committeeName?: string;
+    metadata?: Record<string, unknown>;
+  }>;
+}
+
+/** Detailed system health response for authenticated administrators. */
+export interface DetailedSystemHealth {
+  status: "healthy" | "degraded" | "unhealthy";
+  timestamp: string;
+  service: string;
+  version: string;
+  uptimeSeconds: number;
+  environment: string;
+  database: {
+    status: "connected" | "disconnected";
+    pingMs?: number;
+  };
+  services: {
+    smtp: {
+      configured: boolean;
+      status: "configured" | "unconfigured";
+    };
+    razorpay: {
+      configured: boolean;
+      status: "configured" | "unconfigured";
+    };
+  };
+}
+
+/** Supported committee report types. */
+export type ReportType = "members" | "events" | "volunteers" | "finance";
+
