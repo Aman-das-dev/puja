@@ -185,4 +185,92 @@ describe("Phase 9: Notifications & Communication Center", () => {
     await Announcement.deleteMany({});
   });
 
+  it("1. A user can retrieve only their own notifications", async () => {
+    // Seed notifications for User A
+    const resA1 = await createNotification({
+      recipientUserId: userA.id,
+      category: "ACCOUNT",
+      title: "Welcome User A",
+      message: "This is a private message for user A",
+    });
+    notifA1Id = resA1.notificationId!;
+
+    const resA2 = await createNotification({
+      recipientUserId: userA.id,
+      category: "MEMBERSHIP",
+      title: "Pass Ready",
+      message: "Your festival pass is ready",
+    });
+    notifA2Id = resA2.notificationId!;
+
+    // Seed notification for User B
+    const resB1 = await createNotification({
+      recipientUserId: userB.id,
+      category: "DONATION",
+      title: "Thank you User B",
+      message: "This is a private message for user B",
+    });
+    notifB1Id = resB1.notificationId!;
+
+    // User A fetches their notifications
+    const resp = await testFetch(`${BASE_URL}/api/notifications`, {
+      headers: {
+        Cookie: `pujasphere_session=${userA.sessionToken}`,
+      },
+    });
+
+    assert.equal(resp.status, 200);
+    const json = await resp.json();
+    assert.equal(json.success, true);
+    assert.equal(json.data.notifications.length, 2);
+
+    const ids = json.data.notifications.map((n: any) => n.id);
+    assert.ok(ids.includes(notifA1Id));
+    assert.ok(ids.includes(notifA2Id));
+    assert.ok(!ids.includes(notifB1Id), "User A must never see User B's notifications");
+  });
+
+  it("2. One user cannot mark another user's notification as read", async () => {
+    // User B attempts to mark User A's notification as read
+    const resp = await testFetch(`${BASE_URL}/api/notifications/${notifA1Id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pujasphere_session=${userB.sessionToken}`,
+      },
+      body: JSON.stringify({ read: true }),
+    });
+
+    assert.equal(resp.status, 404, "Must return 404 when notification does not belong to user");
+
+    // Verify it is still unread for User A
+    const doc = await Notification.findById(notifA1Id);
+    assert.equal(doc?.read, false);
+  });
+
+  it("3. Mark-all-read affects only the current user's notifications", async () => {
+    // User A marks all as read
+    const resp = await testFetch(`${BASE_URL}/api/notifications/mark-all-read`, {
+      method: "POST",
+      headers: {
+        Cookie: `pujasphere_session=${userA.sessionToken}`,
+      },
+    });
+
+    assert.equal(resp.status, 200);
+    const json = await resp.json();
+    assert.equal(json.success, true);
+    assert.equal(json.data.modifiedCount, 2);
+
+    // Verify User A notifications are now read
+    const notifA1 = await Notification.findById(notifA1Id);
+    const notifA2 = await Notification.findById(notifA2Id);
+    assert.equal(notifA1?.read, true);
+    assert.equal(notifA2?.read, true);
+
+    // Verify User B's notification remains unread
+    const notifB1 = await Notification.findById(notifB1Id);
+    assert.equal(notifB1?.read, false, "User B's notifications must remain unread");
+  });
+
 });
