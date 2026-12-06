@@ -465,4 +465,47 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey H: Suspended Account Enforcement
   // -------------------------------------------------------------
+  describe("Journey H: Suspended Account Enforcement", () => {
+    it("Suspended account cannot log in and active sessions are rejected", async () => {
+      // Suspend donor account
+      await User.findByIdAndUpdate(donorUserId, {
+        accountStatus: "SUSPENDED",
+        emailVerifiedAt: new Date(),
+      });
+
+      // 1. Login attempt fails
+      const loginRes = await testFetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "journey.donor@example.com",
+          password: "DonorPassword123!Safe",
+        }),
+      });
+
+      assert.equal(loginRes.status, 403);
+      const loginBody = await loginRes.json();
+      assert.ok(loginBody.message.includes("suspended"));
+
+      // 2. Even with an active session, /api/auth/me rejects suspended account
+      const suspendedSessionToken = generateRandomToken(32);
+      await Session.create({
+        userId: donorUserId,
+        tokenHash: hashToken(suspendedSessionToken),
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+      });
+
+      const meRes = await testFetch(`${BASE_URL}/api/auth/me`, {
+        headers: {
+          Cookie: `pujasphere_session=${suspendedSessionToken}`,
+        },
+      });
+
+      assert.equal(meRes.status, 401);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Rate Limiting Enforcement
+  // -------------------------------------------------------------
 });
