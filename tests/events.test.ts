@@ -208,4 +208,135 @@ describe("Phase 5: Puja & Event Management System", () => {
     }
   });
 
+  describe("1. Event Creation & Authorization", () => {
+    it("allows an authorized committee admin to create an event with audit log", async () => {
+      const now = new Date();
+      const start = new Date(now.getTime() + 86400000).toISOString();
+      const end = new Date(now.getTime() + 90000000).toISOString();
+
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Maha Ashtami Pushpanjali",
+            description: "Sacred Ashtami Pushpanjali offerings and Vedic mantras for all community devotees.",
+            eventType: "PUJA_CEREMONY",
+            festivalType: "DURGA_PUJA",
+            startDate: start,
+            endDate: end,
+            timeZone: "Asia/Kolkata",
+            venueName: "Alpha Main Pandal",
+            venueAddress: "10 Temple Street, Kolkata 700029",
+            visibility: "PUBLIC",
+            status: "PUBLISHED",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const json = await res.json();
+      assert.equal(json.success, true);
+      assert.ok(json.data.event.id);
+      assert.equal(json.data.event.title, "P5-Maha Ashtami Pushpanjali");
+      assert.equal(json.data.event.committeeId, committeeA.id);
+      assert.equal(json.data.event.status, "PUBLISHED");
+      assert.equal(json.data.event.visibility, "PUBLIC");
+
+      createdEventId = json.data.event.id;
+      createdEventSlug = json.data.event.slug;
+
+      // Verify AuditLog record
+      const audit = await AuditLog.findOne({
+        action: "EVENT_CREATED",
+        committeeId: new mongoose.Types.ObjectId(committeeA.id),
+        "metadata.eventId": createdEventId,
+      });
+      assert.ok(audit, "Expected EVENT_CREATED audit log entry");
+      assert.equal(audit.userId.toString(), adminA.id);
+    });
+
+    it("prevents an unauthorized regular committee member from creating an event", async () => {
+      const now = new Date();
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${memberA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Unauthorized Member Event",
+            description: "Attempted ceremony creation by regular committee member.",
+            eventType: "CULTURAL_PROGRAM",
+            festivalType: "DURGA_PUJA",
+            startDate: new Date(now.getTime() + 86400000).toISOString(),
+            endDate: new Date(now.getTime() + 90000000).toISOString(),
+            venueName: "Community Hall",
+            venueAddress: "10 Temple Street",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 403);
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.ok(json.message.includes("Only committee administrators"));
+    });
+
+    it("prevents an unauthorized non-member from creating an event", async () => {
+      const now = new Date();
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${nonMember.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Unauthorized Non-Member Event",
+            description: "Attempted ceremony creation by a non-member.",
+            eventType: "CULTURAL_PROGRAM",
+            festivalType: "DURGA_PUJA",
+            startDate: new Date(now.getTime() + 86400000).toISOString(),
+            endDate: new Date(now.getTime() + 90000000).toISOString(),
+            venueName: "Pandal",
+            venueAddress: "10 Temple Street",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 403);
+    });
+
+    it("prevents unauthenticated event creation", async () => {
+      const now = new Date();
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: "P5-Unauthenticated Event",
+            description: "Attempted unauthenticated event creation.",
+            eventType: "PUJA_CEREMONY",
+            festivalType: "DURGA_PUJA",
+            startDate: new Date(now.getTime() + 86400000).toISOString(),
+            endDate: new Date(now.getTime() + 90000000).toISOString(),
+            venueName: "Pandal",
+            venueAddress: "10 Temple Street",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 401);
+    });
+  });
+
 });
