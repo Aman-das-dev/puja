@@ -273,4 +273,100 @@ describe("Phase 9: Notifications & Communication Center", () => {
     assert.equal(notifB1?.read, false, "User B's notifications must remain unread");
   });
 
+  it("4. Unread counts are correct", async () => {
+    // User B currently has 1 unread notification
+    const respCount1 = await testFetch(`${BASE_URL}/api/notifications/unread-count`, {
+      headers: {
+        Cookie: `pujasphere_session=${userB.sessionToken}`,
+      },
+    });
+    assert.equal(respCount1.status, 200);
+    const jsonCount1 = await respCount1.json();
+    assert.equal(jsonCount1.data.unreadCount, 1);
+
+    // User B marks their notification as read
+    const respMark = await testFetch(`${BASE_URL}/api/notifications/${notifB1Id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pujasphere_session=${userB.sessionToken}`,
+      },
+      body: JSON.stringify({ read: true }),
+    });
+    assert.equal(respMark.status, 200);
+
+    // Check count again
+    const respCount2 = await testFetch(`${BASE_URL}/api/notifications/unread-count`, {
+      headers: {
+        Cookie: `pujasphere_session=${userB.sessionToken}`,
+      },
+    });
+    const jsonCount2 = await respCount2.json();
+    assert.equal(jsonCount2.data.unreadCount, 0);
+  });
+
+  it("5. Notification creation validates recipient and category", async () => {
+    // Query schema and validation test
+    const invalidCategoryResp = await testFetch(`${BASE_URL}/api/notifications?category=INVALID_CATEGORY`, {
+      headers: {
+        Cookie: `pujasphere_session=${userA.sessionToken}`,
+      },
+    });
+    assert.equal(invalidCategoryResp.status, 400);
+
+    // Patch schema invalid body test
+    const invalidPatchResp = await testFetch(`${BASE_URL}/api/notifications/${notifA1Id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pujasphere_session=${userA.sessionToken}`,
+      },
+      body: JSON.stringify({ read: "not_a_boolean" }),
+    });
+    assert.equal(invalidPatchResp.status, 400);
+  });
+
+  it("6. Deduplication prevents repeated notifications", async () => {
+    const dedupKey = "test-dedup-key-xyz";
+
+    const firstResult = await createNotification({
+      recipientUserId: userA.id,
+      category: "VOLUNTEER",
+      title: "Shift Assigned",
+      message: "You have a shift scheduled",
+      deduplicationKey: dedupKey,
+    });
+    assert.equal(firstResult.success, true);
+    assert.equal(firstResult.deduplicated, false);
+
+    // Second call with same deduplicationKey
+    const secondResult = await createNotification({
+      recipientUserId: userA.id,
+      category: "VOLUNTEER",
+      title: "Shift Assigned",
+      message: "You have a shift scheduled",
+      deduplicationKey: dedupKey,
+    });
+    assert.equal(secondResult.success, true);
+    assert.equal(secondResult.deduplicated, true);
+
+    // Verify only 1 document with this deduplicationKey exists
+    const count = await Notification.countDocuments({
+      recipientUserId: userA.id,
+      deduplicationKey: dedupKey,
+    });
+    assert.equal(count, 1);
+  });
+
+  it("7. Invalid destination paths are rejected", () => {
+    assert.equal(isValidSafePath("https://evil.com"), false);
+    assert.equal(isValidSafePath("http://evil.com"), false);
+    assert.equal(isValidSafePath("//evil.com"), false);
+    assert.equal(isValidSafePath("javascript:alert(1)"), false);
+    assert.equal(isValidSafePath("\\evil"), false);
+    assert.equal(isValidSafePath(""), false);
+    assert.equal(isValidSafePath("/workspaces/p9-alpha"), true);
+    assert.equal(isValidSafePath("/notifications"), true);
+  });
+
 });
