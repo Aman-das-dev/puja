@@ -503,4 +503,111 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   /* ------------------------------------------------------------------ */
   /* 3. Digital Receipts & Concurrency                                  */
   /* ------------------------------------------------------------------ */
+  describe("Digital Receipts & Concurrency", () => {
+    it("9. guarantees receipt numbers remain unique during concurrent allocations", async () => {
+      // Create 5 donations to verify concurrently
+      const ids: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        const res = await testFetch(
+          `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+            },
+            body: JSON.stringify({
+              donorName: `Concurrent Donor ${i}`,
+              amount: 100 * (i + 1),
+              paymentMethod: "CASH",
+              purpose: "Concurrency Test",
+            }),
+          }
+        );
+        const data = await res.json();
+        ids.push(data.data.id);
+      }
+
+      // Concurrently verify all 5 donations
+      const results = await Promise.all(
+        ids.map((id) =>
+          testFetch(
+            `${BASE_URL}/api/workspaces/${committeeA.slug}/donations/${id}`,
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+              },
+              body: JSON.stringify({ status: "VERIFIED" }),
+            }
+          ).then((r) => r.json())
+        )
+      );
+
+      const receiptNumbers = results.map((r) => r.data.receiptNumber);
+      const uniqueReceipts = new Set(receiptNumbers);
+      assert.equal(receiptNumbers.length, 5);
+      assert.equal(uniqueReceipts.size, 5, "All receipt numbers allocated concurrently must be unique");
+    });
+
+    it("10. enforces ownership and committee authorization for receipt downloads", async () => {
+      // Registered donor can view their own receipt
+      const donorRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/receipts/${verifiedDonationId}`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${donorUser.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(donorRes.status, 200);
+
+      // Other regular user cannot view someone else's receipt
+      const intruderRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/receipts/${verifiedDonationId}`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${regularUser.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(intruderRes.status, 403);
+
+      // Download PDF receipt successfully as authorized manager
+      const pdfRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/receipts/${verifiedDonationId}/pdf`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(pdfRes.status, 200);
+      assert.equal(pdfRes.headers.get("content-type"), "application/pdf");
+    });
+
+    it("11. prevents unsupported tax-deductibility claims and includes statutory disclaimer", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/receipts/${verifiedDonationId}`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.data.taxDeductible, false, "Receipt must not falsely claim tax deductibility");
+      assert.match(data.data.taxExemptionNote, /Section 80G/i, "Must contain standard 80G non-deductibility disclaimer");
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 4. Expense Management & Approval Policy                            */
+  /* ------------------------------------------------------------------ */
 });
