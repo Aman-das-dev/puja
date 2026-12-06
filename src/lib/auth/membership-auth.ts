@@ -293,3 +293,36 @@ export async function reviewMembershipApplication(
  * Lists all membership applications for a committee.
  * Restricted to authorized committee administrators.
  */
+export async function listCommitteeApplications(
+  adminUser: SafeUser,
+  slugOrId: string,
+  statusFilter?: string
+): Promise<SafeMembershipApplication[]> {
+  const { committee } = await requireCommitteeAdmin(slugOrId);
+
+  await connectToDatabase();
+
+  const query: Record<string, unknown> = {
+    committeeId: committee._id,
+  };
+  if (statusFilter) {
+    query.status = statusFilter;
+  }
+
+  const apps = await MembershipApplication.find(query).sort({ createdAt: -1 });
+  if (!apps.length) return [];
+
+  const userIds = apps.map((a) => a.userId);
+  const users = await User.find({ _id: { $in: userIds } });
+  const userMap = new Map<string, IUser>();
+  users.forEach((u) => userMap.set(u._id.toString(), u));
+
+  return apps.map((a) =>
+    toSafeMembershipApplication(a, committee, userMap.get(a.userId.toString()))
+  );
+}
+
+/**
+ * Lists the official committee member roster.
+ * Restricted to authorized committee administrators.
+ */
