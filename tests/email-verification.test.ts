@@ -275,4 +275,15 @@ describe("Email Verification & Delivery Safety", () => {
     });
   });
 
+  describe("Development Outbox API Security", () => {
+    it("returns simulated outbox in development mode", async () => {
+      const res = await testFetch(`${BASE_URL}/api/dev/email-outbox`);
+      // Since server is running in dev mode, expect 200
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.mode, "development");
+      assert.ok(Array.isArray(data.outbox));
+    });
+  });
 });
