@@ -222,7 +222,7 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
           },
           body: JSON.stringify({
             donorName: "Sourav Ganguly",
-            amount: 5000, // â‚¹5,000.00 -> 500000 paise
+            amount: 5000, // ₹5,000.00 -> 500000 paise
             paymentMethod: "UPI",
             purpose: "Bhog Contribution",
             eventId: eventA.id,
@@ -236,7 +236,7 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
       const data = await res.json();
       assert.equal(data.success, true);
       assert.equal(data.data.amountPaise, 500000);
-      assert.equal(data.data.formattedAmount, "â‚¹5,000.00");
+      assert.equal(data.data.formattedAmount, "₹5,000.00");
       assert.equal(data.data.status, "PENDING_VERIFICATION");
       assert.equal(data.data.donorName, "Sourav Ganguly");
       pendingDonationId = data.data.id;
@@ -367,9 +367,9 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   /* ------------------------------------------------------------------ */
   describe("Financial Precision & Integrity", () => {
     it("5. ensures monetary totals use precise integer arithmetic without floating-point drift", async () => {
-      // Record 3 donations with fractional rupee amounts: â‚¹10.10, â‚¹20.20, â‚¹30.30
+      // Record 3 donations with fractional rupee amounts: ₹10.10, ₹20.20, ₹30.30
       // In floating point: 10.10 + 20.20 + 30.30 = 60.60000000000001
-      // In integer paise: 1010 + 2020 + 3030 = 6060 paise (exactly â‚¹60.60)
+      // In integer paise: 1010 + 2020 + 3030 = 6060 paise (exactly ₹60.60)
       for (const amt of ["10.10", "20.20", "30.30"]) {
         const res = await testFetch(
           `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
@@ -698,9 +698,9 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
       );
       assert.equal(res.status, 200);
       const data = await res.json();
-      // Approved expense total must be exactly 350000 paise (â‚¹3,500.00)
+      // Approved expense total must be exactly 350000 paise (₹3,500.00)
       assert.equal(data.data.totalApprovedExpensesPaise, 350000);
-      // Pending expenses must be 1500000 paise (â‚¹15,000.00)
+      // Pending expenses must be 1500000 paise (₹15,000.00)
       assert.equal(data.data.pendingExpensesPaise, 1500000);
     });
   });
@@ -708,4 +708,69 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   /* ------------------------------------------------------------------ */
   /* 5. CSV Export, Injection Prevention & Audit Logging                */
   /* ------------------------------------------------------------------ */
+  describe("CSV Export & Audit Logging", () => {
+    it("14. escapes user-supplied values to prevent spreadsheet formula injection", async () => {
+      // Test the sanitizer unit logic for known injection vectors
+      assert.equal(sanitizeCsvCell("=1+1"), `"'=1+1"`);
+      assert.equal(sanitizeCsvCell("+cmd|' /C calc'!A0"), ` "'+cmd|' /C calc'!A0"`.trim());
+      assert.equal(sanitizeCsvCell("-2+3*[1]"), `"'-2+3*[1]"`);
+      assert.equal(sanitizeCsvCell("@SUM(A1:A10)"), `"'@SUM(A1:A10)"`);
+      assert.equal(sanitizeCsvCell("\tTAB_INJECT"), `"'\tTAB_INJECT"`);
+      assert.equal(sanitizeCsvCell("Normal Text"), '"Normal Text"');
+
+      // Test export endpoint
+      const exportRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/finance/export?type=donations`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(exportRes.status, 200);
+      assert.match(exportRes.headers.get("content-type") || "", /text\/csv/);
+      const csvText = await exportRes.text();
+      assert.match(csvText, /Receipt Number/);
+      assert.match(csvText, /Sourav Ganguly/);
+    });
+
+    it("15. records audit logs for all financial operations", async () => {
+      const logs = await AuditLog.find({
+        committeeId: new mongoose.Types.ObjectId(committeeA.id),
+      }).distinct("action");
+
+      assert.equal(logs.includes("DONATION_RECORDED"), true);
+      assert.equal(logs.includes("DONATION_VERIFIED"), true);
+      assert.equal(logs.includes("RECEIPT_ISSUED"), true);
+      assert.equal(logs.includes("EXPENSE_RECORDED"), true);
+      assert.equal(logs.includes("EXPENSE_APPROVED"), true);
+      assert.equal(logs.includes("FINANCIAL_REPORT_EXPORTED"), true);
+    });
+
+    it("16. ensures previous phase features (memberships, events, volunteers) continue to function", async () => {
+      // Verify events endpoint
+      const evRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(evRes.status, 200);
+
+      // Verify volunteers applications endpoint
+      const volRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/volunteer-applications`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(volRes.status, 200);
+    });
+  });
 });
