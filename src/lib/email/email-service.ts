@@ -221,3 +221,67 @@ export async function sendPasswordResetEmail(
 /**
  * Sends a notification email when a membership application is submitted.
  */
+export async function sendApplicationSubmittedEmail(
+  to: string,
+  name: string,
+  committeeName: string,
+  applicationNumber: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `Membership Application Received - ${committeeName}`;
+  const text = `Hello ${name},\n\nYour membership application (${applicationNumber}) for ${committeeName} has been received and is pending administrator review.\n\nYou can track its progress on your PujaSphere dashboard.`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\nðŸ“§ [DEV EMAIL] Application Submitted for ${to} (${committeeName}: ${applicationNumber})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
+/**
+ * Sends a notification email when a membership application is approved.
+ */
+export async function sendApplicationApprovedEmail(
+  to: string,
+  name: string,
+  committeeName: string,
+  membershipNumber: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `Welcome! Your Membership for ${committeeName} is Approved`;
+  const text = `Congratulations ${name}!\n\nYour membership application for ${committeeName} has been approved.\nYour official Member ID is: ${membershipNumber}.\n\nYou can view your Digital ID card and download your card at: ${env.APP_URL}/memberships`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\nðŸ“§ [DEV EMAIL] Application Approved for ${to} (${committeeName}: ${membershipNumber})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
+/**
+ * Sends a notification email when a membership application is rejected.
+ */
