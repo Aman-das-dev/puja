@@ -747,4 +747,105 @@ describe("Phase 4: Membership Management & Digital ID Cards", () => {
   // -------------------------------------------------------------
   // 6. PDF Card Downloads & Security
   // -------------------------------------------------------------
+  describe("PDF Membership Card Downloads", () => {
+    it("authorized member can download their PDF card", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/memberships/${approvedMembershipId}/card`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("content-type"), "application/pdf");
+      const disposition = res.headers.get("content-disposition");
+      assert.ok(disposition?.includes("pujasphere-card-"));
+
+      const buffer = await res.arrayBuffer();
+      const magicBytes = Buffer.from(buffer.slice(0, 4)).toString("utf8");
+      assert.equal(magicBytes, "%PDF", "Must be valid PDF document starting with %PDF");
+
+      // Verify audit log
+      const audit = await AuditLog.findOne({
+        committeeId: committeeA.id,
+        action: "MEMBERSHIP_CARD_DOWNLOADED",
+      });
+      assert.ok(audit);
+    });
+
+    it("committee admin can also download member's PDF card", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/memberships/${approvedMembershipId}/card`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("content-type"), "application/pdf");
+    });
+
+    it("unauthorized user cannot download another user's PDF card (403)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/memberships/${approvedMembershipId}/card`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminB.sessionToken}`, // Admin B is not admin of committee A
+          },
+        }
+      );
+
+      assert.equal(res.status, 403);
+    });
+
+    it("unauthenticated user cannot download PDF card (401)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/memberships/${approvedMembershipId}/card`
+      );
+      assert.equal(res.status, 401);
+    });
+
+    it("suspended membership cannot receive an active PDF card (400)", async () => {
+      await Membership.findByIdAndUpdate(approvedMembershipId, { status: "SUSPENDED" });
+
+      const res = await testFetch(
+        `${BASE_URL}/api/memberships/${approvedMembershipId}/card`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 400);
+
+      // Restore to ACTIVE
+      await Membership.findByIdAndUpdate(approvedMembershipId, { status: "ACTIVE" });
+    });
+  });
+
+  after(async () => {
+    try {
+      if (mongoose.connection.readyState === 0) {
+        await mongoose.connect(MONGODB_URI);
+      }
+      await Committee.deleteMany({ name: { $regex: /^P4-/i } });
+      await CommitteeMembership.deleteMany({});
+      await MembershipApplication.deleteMany({});
+      await Membership.deleteMany({});
+      await MembershipSequence.deleteMany({});
+      const testUsers = await User.find({ email: { $regex: /^p4\.test/i } }, { _id: 1 });
+      const userIds = testUsers.map((u) => u._id);
+      await Session.deleteMany({ userId: { $in: userIds } });
+      await User.deleteMany({ email: { $regex: /^p4\.test/i } });
+    } catch {
+      // Teardown safety
+    } finally {
+      await mongoose.disconnect().catch(() => {});
+    }
+  });
 });
