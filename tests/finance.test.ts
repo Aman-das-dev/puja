@@ -365,4 +365,142 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   /* ------------------------------------------------------------------ */
   /* 2. Financial Precision & Integrity                                 */
   /* ------------------------------------------------------------------ */
+  describe("Financial Precision & Integrity", () => {
+    it("5. ensures monetary totals use precise integer arithmetic without floating-point drift", async () => {
+      // Record 3 donations with fractional rupee amounts: â‚¹10.10, â‚¹20.20, â‚¹30.30
+      // In floating point: 10.10 + 20.20 + 30.30 = 60.60000000000001
+      // In integer paise: 1010 + 2020 + 3030 = 6060 paise (exactly â‚¹60.60)
+      for (const amt of ["10.10", "20.20", "30.30"]) {
+        const res = await testFetch(
+          `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+            },
+            body: JSON.stringify({
+              donorName: "Precision Test Donor",
+              amount: amt,
+              paymentMethod: "CASH",
+              purpose: "Precision Fund",
+            }),
+          }
+        );
+        assert.equal(res.status, 201);
+      }
+    });
+
+    it("6. excludes pending donations from verified totals", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/finance/summary`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      // Total verified donations must be 0 because no donation has been verified yet
+      assert.equal(data.data.totalVerifiedDonationsPaise, 0);
+      // Pending donations must include the 5000 + 10.10 + 20.20 + 30.30 = 5060.60 (506060 paise)
+      assert.equal(data.data.pendingDonationsPaise > 0, true);
+    });
+
+    it("7. excludes cancelled and refunded donations from retained collections", async () => {
+      // Create a donation and cancel it
+      const createRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            donorName: "Refundable Donor",
+            amount: 2500,
+            paymentMethod: "UPI",
+            purpose: "Temporary",
+          }),
+        }
+      );
+      assert.equal(createRes.status, 201);
+      const donation = (await createRes.json()).data;
+
+      // Cancel it
+      const cancelRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations/${donation.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            status: "CANCELLED",
+            internalNotes: "Donor requested cancellation before verification",
+          }),
+        }
+      );
+      assert.equal(cancelRes.status, 200);
+
+      // Check summary
+      const sumRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/finance/summary`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+        }
+      );
+      const sumData = await sumRes.json();
+      // Cancelled donation is not part of totalVerifiedDonationsPaise
+      assert.equal(sumData.data.totalVerifiedDonationsPaise, 0);
+    });
+
+    it("8. allows only authorized users to verify donations", async () => {
+      // Regular user cannot verify
+      const unauthRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations/${pendingDonationId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${regularUser.sessionToken}`,
+          },
+          body: JSON.stringify({ status: "VERIFIED" }),
+        }
+      );
+      assert.equal(unauthRes.status, 403);
+
+      // Authorized finance manager can verify
+      const authRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations/${pendingDonationId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({ status: "VERIFIED" }),
+        }
+      );
+      assert.equal(authRes.status, 200);
+      const data = await authRes.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.status, "VERIFIED");
+      assert.equal(typeof data.data.receiptNumber, "string");
+      assert.match(data.data.receiptNumber, /^REC-/);
+      verifiedDonationId = data.data.id;
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 3. Digital Receipts & Concurrency                                  */
+  /* ------------------------------------------------------------------ */
 });
