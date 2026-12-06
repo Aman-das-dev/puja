@@ -18,3 +18,96 @@ describe("Email Normalization", () => {
   });
 });
 
+describe("Registration Validation Schema", () => {
+  const validBase = {
+    name: "Sourav Ganguly",
+    email: "sourav@pujasphere.org",
+    password: "StrongPassword123!",
+    confirmPassword: "StrongPassword123!",
+    termsAccepted: true,
+  };
+
+  it("accepts valid registration for COMMITTEE_MEMBER", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      registrationCategory: "COMMITTEE_MEMBER",
+    });
+    assert.equal(res.success, true);
+  });
+
+  it("accepts valid registration for VOLUNTEER", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      registrationCategory: "VOLUNTEER",
+    });
+    assert.equal(res.success, true);
+  });
+
+  it("accepts valid registration for DONOR", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      registrationCategory: "DONOR",
+    });
+    assert.equal(res.success, true);
+  });
+
+  it("rejects invalid registration category", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      registrationCategory: "ADMINISTRATOR",
+    });
+    assert.equal(res.success, false);
+  });
+
+  it("rejects passwords shorter than 12 characters", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      password: "Short1!",
+      confirmPassword: "Short1!",
+      registrationCategory: "DONOR",
+    });
+    assert.equal(res.success, false);
+    if (!res.success) {
+      assert.match(
+        res.error.issues[0].message,
+        /at least 12 characters/i
+      );
+    }
+  });
+
+  it("rejects mismatched passwords", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      password: "StrongPassword123!",
+      confirmPassword: "DifferentPassword123!",
+      registrationCategory: "DONOR",
+    });
+    assert.equal(res.success, false);
+    if (!res.success) {
+      const issue = res.error.issues.find(
+        (i) => i.path[0] === "confirmPassword"
+      );
+      assert.ok(issue);
+      assert.match(issue.message, /passwords do not match/i);
+    }
+  });
+
+  it("rejects registration without terms acceptance", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      termsAccepted: false,
+      registrationCategory: "VOLUNTEER",
+    });
+    assert.equal(res.success, false);
+  });
+
+  it("rejects invalid email formats", () => {
+    const res = registerSchema.safeParse({
+      ...validBase,
+      email: "not-an-email",
+      registrationCategory: "VOLUNTEER",
+    });
+    assert.equal(res.success, false);
+  });
+});
+
