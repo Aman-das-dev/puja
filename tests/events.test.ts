@@ -419,4 +419,95 @@ describe("Phase 5: Puja & Event Management System", () => {
     });
   });
 
+  describe("3. Visibility & Public Endpoint Controls", () => {
+    before(async () => {
+      const now = new Date();
+      // Create a DRAFT event in Committee A
+      const draftRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Confidential Planning Meeting",
+            description: "Internal discussion for budget allocation and priest coordination.",
+            eventType: "COMMUNITY_MEETING",
+            festivalType: "DURGA_PUJA",
+            startDate: new Date(now.getTime() + 100000000).toISOString(),
+            endDate: new Date(now.getTime() + 105000000).toISOString(),
+            venueName: "Internal Committee Room",
+            venueAddress: "10 Temple Street",
+            visibility: "PUBLIC",
+            status: "DRAFT",
+          }),
+        }
+      );
+      const draftJson = await draftRes.json();
+      draftEventSlug = draftJson.data.event.slug;
+
+      // Create a COMMITTEE_ONLY published event in Committee A
+      const privRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Members Only Sandhya Aarti",
+            description: "Exclusive evening aarti ceremony reserved for registered committee members.",
+            eventType: "PUJA_CEREMONY",
+            festivalType: "DURGA_PUJA",
+            startDate: new Date(now.getTime() + 120000000).toISOString(),
+            endDate: new Date(now.getTime() + 125000000).toISOString(),
+            venueName: "Inner Sanctum",
+            venueAddress: "10 Temple Street",
+            visibility: "COMMITTEE_ONLY",
+            status: "PUBLISHED",
+          }),
+        }
+      );
+      const privJson = await privRes.json();
+      privateEventSlug = privJson.data.event.slug;
+    });
+
+    it("does NOT expose draft events on the public endpoint", async () => {
+      const res = await testFetch(`${BASE_URL}/api/events/${draftEventSlug}`);
+      assert.equal(res.status, 404);
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.ok(json.message.includes("not publicly accessible"));
+    });
+
+    it("does NOT expose committee-only private events on the public endpoint", async () => {
+      const res = await testFetch(`${BASE_URL}/api/events/${privateEventSlug}`);
+      assert.equal(res.status, 404);
+      const json = await res.json();
+      assert.equal(json.success, false);
+    });
+
+    it("allows public unauthenticated users to view eligible published public events", async () => {
+      const res = await testFetch(`${BASE_URL}/api/events/${createdEventSlug}`);
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.equal(json.success, true);
+      assert.equal(
+        json.data.event.title,
+        "P5-Maha Ashtami Pushpanjali & Sandhi Puja"
+      );
+      assert.equal(json.data.event.committeeName, committeeA.name);
+      assert.equal(json.data.event.committeeSlug, committeeA.slug);
+
+      // Verify no internal secret/audit data is exposed
+      const untypedEvent = json.data.event as Record<string, unknown>;
+      assert.equal(untypedEvent.committeeId, undefined);
+      assert.equal(untypedEvent.createdBy, undefined);
+      assert.equal(untypedEvent.updatedBy, undefined);
+    });
+  });
+
 });
