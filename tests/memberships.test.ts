@@ -650,4 +650,47 @@ describe("Phase 4: Membership Management & Digital ID Cards", () => {
   // -------------------------------------------------------------
   // 4. Sequential Membership Numbering Under Concurrency
   // -------------------------------------------------------------
+  describe("Sequential Membership Numbering Under Concurrency", () => {
+    it("allocates sequential, non-colliding numbers concurrently", async () => {
+      const year = new Date().getFullYear();
+      const prefix = deriveCommitteePrefix({ name: "Cuttack Durga Puja", slug: "cuttack-durga-puja" } as unknown as ICommittee);
+
+      // Run 5 concurrent sequence allocations
+      const numbers = await Promise.all([
+        allocateNextMembershipNumber({ _id: new mongoose.Types.ObjectId(committeeA.id), name: "Cuttack Durga Puja", slug: "cuttack-durga-puja" } as unknown as ICommittee, year),
+        allocateNextMembershipNumber({ _id: new mongoose.Types.ObjectId(committeeA.id), name: "Cuttack Durga Puja", slug: "cuttack-durga-puja" } as unknown as ICommittee, year),
+        allocateNextMembershipNumber({ _id: new mongoose.Types.ObjectId(committeeA.id), name: "Cuttack Durga Puja", slug: "cuttack-durga-puja" } as unknown as ICommittee, year),
+        allocateNextMembershipNumber({ _id: new mongoose.Types.ObjectId(committeeA.id), name: "Cuttack Durga Puja", slug: "cuttack-durga-puja" } as unknown as ICommittee, year),
+        allocateNextMembershipNumber({ _id: new mongoose.Types.ObjectId(committeeA.id), name: "Cuttack Durga Puja", slug: "cuttack-durga-puja" } as unknown as ICommittee, year),
+      ]);
+
+      // All 5 numbers must be unique
+      const uniqueSet = new Set(numbers);
+      assert.equal(uniqueSet.size, 5, "All allocated numbers must be unique under concurrency");
+
+      // Verify sequence format
+      for (const num of numbers) {
+        assert.match(num, new RegExp(`^${prefix}-${year}-M-\\d{4}$`));
+      }
+    });
+
+    it("separate committees maintain independent sequence counters", async () => {
+      const year = new Date().getFullYear();
+      const numA = await allocateNextMembershipNumber(
+        { _id: new mongoose.Types.ObjectId(committeeA.id), name: committeeA.name, slug: committeeA.slug } as unknown as ICommittee,
+        year
+      );
+      const numB = await allocateNextMembershipNumber(
+        { _id: new mongoose.Types.ObjectId(committeeB.id), name: committeeB.name, slug: committeeB.slug } as unknown as ICommittee,
+        year
+      );
+
+      assert.notEqual(numA, numB);
+      assert.ok(numB.startsWith(deriveCommitteePrefix({ name: committeeB.name, slug: committeeB.slug } as unknown as ICommittee)));
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 5. QR Verification & Privacy Protection
+  // -------------------------------------------------------------
 });
