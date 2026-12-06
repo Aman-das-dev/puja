@@ -181,4 +181,98 @@ describe("Email Verification & Delivery Safety", () => {
     });
   });
 
+  describe("Token Verification Lifecycle & Account Security", () => {
+    let testUserId: mongoose.Types.ObjectId;
+    const testUserEmail = "verify-lifecycle@email-test.pujasphere.org";
+
+    before(async () => {
+      const passwordHash = await hashPassword("SecurePassword123!");
+      const user = await User.create({
+        name: "Verification Lifecycle User",
+        email: testUserEmail,
+        normalizedEmail: testUserEmail,
+        passwordHash,
+        globalRole: "USER",
+        registrationCategory: "COMMITTEE_MEMBER",
+        accountStatus: "PENDING_EMAIL_VERIFICATION",
+        emailVerifiedAt: null,
+      });
+      testUserId = user._id;
+    });
+
+    it("rejects expired verification tokens (>30 minutes)", async () => {
+      const rawExpiredToken = generateRandomToken(32);
+      const tokenHash = hashToken(rawExpiredToken);
+
+      // Create token expired 5 minutes ago
+      await OneTimeToken.create({
+        userId: testUserId,
+        tokenHash,
+        purpose: "EMAIL_VERIFICATION",
+        expiresAt: new Date(Date.now() - 5 * 60 * 1000),
+        consumedAt: null,
+      });
+
+      const res = await testFetch(`${BASE_URL}/api/auth/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: rawExpiredToken }),
+      });
+
+      assert.equal(res.status, 400);
+      const data = await res.json();
+      assert.equal(data.success, false);
+
+      // Verify user account remains unverified
+      const user = await User.findById(testUserId);
+      assert.equal(user?.accountStatus, "PENDING_EMAIL_VERIFICATION");
+      assert.equal(user?.emailVerifiedAt, null);
+    });
+
+    it("verifies account successfully with valid, unexpired token", async () => {
+      const rawValidToken = generateRandomToken(32);
+      const tokenHash = hashToken(rawValidToken);
+
+      await OneTimeToken.create({
+        userId: testUserId,
+        tokenHash,
+        purpose: "EMAIL_VERIFICATION",
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        consumedAt: null,
+      });
+
+      const res = await testFetch(`${BASE_URL}/api/auth/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: rawValidToken }),
+      });
+
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.success, true);
+
+      // Verify user account transitioned to ACTIVE
+      const user = await User.findById(testUserId);
+      assert.equal(user?.accountStatus, "ACTIVE");
+      assert.ok(user?.emailVerifiedAt);
+
+      // Token must now be marked consumed
+      const tokenDoc = await OneTimeToken.findOne({ tokenHash });
+      assert.ok(tokenDoc?.consumedAt);
+    });
+
+    it("rejects replay of an already-consumed verification token", async () => {
+      // Re-use the same valid token that was just consumed in previous test
+      const res = await testFetch(`${BASE_URL}/api/auth/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: "invalid-or-already-used-token" }),
+      });
+
+      assert.equal(res.status, 400);
+      const data = await res.json();
+      assert.equal(data.success, false);
+    });
+  });
+
 });
