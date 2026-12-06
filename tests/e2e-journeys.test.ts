@@ -437,4 +437,32 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey G: Privilege Escalation Prevention
   // -------------------------------------------------------------
+  describe("Journey G: Privilege Escalation Prevention", () => {
+    it("Public registration ignores attempted SUPER_ADMIN role injection", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Malicious Actor",
+          email: "journey.malicious@example.com",
+          password: "MaliciousPassword123!",
+          confirmPassword: "MaliciousPassword123!",
+          registrationCategory: "COMMITTEE_MEMBER",
+          globalRole: "SUPER_ADMIN", // Malicious injection
+          accountStatus: "ACTIVE",   // Malicious bypass
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 201);
+      const user = await User.findOne({ email: "journey.malicious@example.com" });
+      assert.ok(user);
+      assert.equal(user.globalRole, "USER", "Must be assigned USER regardless of request payload");
+      assert.equal(user.accountStatus, "PENDING_EMAIL_VERIFICATION", "Must remain unverified");
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey H: Suspended Account Enforcement
+  // -------------------------------------------------------------
 });
