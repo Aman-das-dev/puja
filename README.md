@@ -234,3 +234,109 @@ npm start
 
 ---
 
+## Manual Testing Guide
+
+### 1. User Registration & Email Verification
+1. Navigate to [http://localhost:3000/register](http://localhost:3000/register).
+2. Choose a category, fill in your details, and submit.
+3. In the terminal, find the verification link printed by the dev email handler:
+   ```text
+   ðŸ“§ [DEV EMAIL] Verification Link for your-email:
+   ðŸ”— http://localhost:3000/verify-email?token=...
+   ```
+4. Open the link to verify your account.
+
+### 2. Login & Navigation
+1. Navigate to [http://localhost:3000/login](http://localhost:3000/login) and log in.
+2. Notice the **Workspaces** and **Passes** links in the top navigation bar and dashboard.
+
+### 3. Create a Committee Workspace
+1. Click **Workspaces** or go to [http://localhost:3000/workspaces/new](http://localhost:3000/workspaces/new).
+2. Enter your committee details:
+   - Committee Name (e.g., `Cuttack Durga Puja Samiti`)
+   - Description
+   - Supported Festivals (select one or multiple: Durga Puja, Saraswati Puja, etc.)
+   - City and State (e.g., `Cuttack`, `Odisha`)
+3. Click **Create Committee Workspace**.
+4. Observe immediate redirect to the new workspace overview at `/workspaces/cuttack-durga-puja-samiti`.
+5. Observe your role displayed as **Committee Admin**.
+
+### 4. Committee Workspace Settings
+1. As the creator, click **Workspace Settings** or go to `/workspaces/[slug]/settings`.
+2. Update the description, pandal address, contact phone, or festival tags.
+3. Save changes and observe the updated profile.
+4. Notice that slug, ownership, and role cannot be altered by settings updates.
+
+### 5. Multi-Tenant Cross-Access Isolation
+1. Register and verify a second user account (`User B`) in a private/incognito window.
+2. In User B's session, navigate to `/workspaces`.
+3. Notice that User A's committee does **not** appear in User B's workspace list.
+4. Attempt direct access to User A's committee: `/workspaces/cuttack-durga-puja-samiti`.
+5. Observe that the server strictly rejects the attempt with **Access Denied (403)**.
+6. Attempt an API update with User B: `PATCH /api/workspaces/cuttack-durga-puja-samiti`.
+7. Observe that the API rejects the request with HTTP 403.
+8. User A and User B remain completely isolated tenants.
+
+### 6. Apply for Membership (Applicant Journey)
+1. In User B's incognito window, navigate to `/workspaces/cuttack-durga-puja-samiti/apply`.
+2. Fill out the application form:
+   - Full Name: `Rajesh Sharma`
+   - Phone Number: `9876543210`
+   - Statement: `Devoted devotee wanting to serve during Durga Puja.`
+3. Click **Submit Membership Application**.
+4. Observe real-time banner: "Application Submitted - Pending Review".
+
+### 7. Review & Approve Application (Admin Journey)
+1. Switch to User A's admin window.
+2. Navigate to `/workspaces/cuttack-durga-puja-samiti/members/applications`.
+3. Observe Rajesh Sharma's pending application in the queue.
+4. Click **Review Application**. Enter an optional review note: "Approved for 2026 Puja celebration".
+5. Click **Approve Application**.
+6. The application is moved to **Approved** status.
+7. Navigate to `/workspaces/cuttack-durga-puja-samiti/members`.
+8. Observe Rajesh Sharma in the official **Member Roster** with allocated membership ID `CDP-2026-M-0001`.
+
+### 8. Digital Card, QR Verification & PDF Download
+1. Switch to User B's window and navigate to [http://localhost:3000/memberships](http://localhost:3000/memberships) (or click **Passes** in the navbar).
+2. Observe the generated **Digital Membership Card** rendered in deep maroon and warm gold with:
+   - Member Name and unique sequential ID
+   - Committee and Festival Category
+   - Issue timestamp and active badge
+   - Scannable QR code
+3. Click **Download PDF Card**. Verify that a vector PDF document `pujasphere-card-CDP-2026-M-0001.pdf` downloads immediately.
+4. Click **Verify QR Link** or visit `/verify/membership/[token]`.
+5. Verify the public verification page shows an active verification badge with committee name and membership number, while keeping all sensitive PII (email, phone, address) private.
+
+### 9. Schedule Ceremony & Manage Events (Phase 5)
+1. In User A's admin workspace, navigate to `/workspaces/cuttack-durga-puja-samiti/events`.
+2. Click **Schedule Ceremony** or navigate to `/workspaces/cuttack-durga-puja-samiti/events/new`.
+3. Fill out the Ceremony Form:
+   - Title: `Maha Ashtami Kumari Puja & Sandhi Puja`
+   - Festival: `Durga Puja`
+   - Event Type: `Puja Ceremony`
+   - Start Date & Time: `2026-10-18 09:30 AM`
+   - End Date & Time: `2026-10-18 12:45 PM`
+   - Time Zone: `Asia/Kolkata`
+   - Venue Name: `Chandi Mandir Pandal`
+   - Venue Address: `Chandi Chowk, Cuttack, Odisha 753001`
+   - Visibility: `Public Event`
+   - Status: `Published`
+4. Submit the form. Notice immediate redirection to the ceremony detail page `/workspaces/cuttack-durga-puja-samiti/events/[eventId]`.
+5. Observe the live **Public Event Link** pointing to `/events/[eventSlug]`.
+
+### 10. Interactive Calendar, Daily Schedule & Public Pages (Phase 5)
+1. Return to the Events Dashboard at `/workspaces/cuttack-durga-puja-samiti/events`.
+2. Toggle from **List View** to **Calendar View**.
+3. Observe the scheduled event rendered on its calendar date cell.
+4. Click the date to view the **Daily Schedule** timeline showing all ceremonies scheduled for that date chronologically.
+5. In an incognito / logged-out window, open the public event link: `http://localhost:3000/events/maha-ashtami-kumari-puja-sandhi-puja`.
+6. Verify the public ceremony card renders with:
+   - Festive title, festival badge, and ceremony type
+   - Formatted start and end times in `Asia/Kolkata`
+   - Venue name, address, and Google Maps directions link
+   - Safe committee host credit
+   - Zero private member data or internal audit logs leaked
+7. Verify that creating a `Draft` or `Committee-Only` event strictly returns a 404 on the public route `/events/[draftSlug]`.
+
+---
+
