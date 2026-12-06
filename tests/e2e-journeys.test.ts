@@ -271,4 +271,39 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey C: Donor Isolation
   // -------------------------------------------------------------
+  describe("Journey C: Donor Isolation", () => {
+    it("Registers donor with category DONOR and no fabricated payment/donation", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Pooja Banerjee",
+          email: "journey.donor@example.com",
+          password: "DonorPassword123!Safe",
+          confirmPassword: "DonorPassword123!Safe",
+          registrationCategory: "DONOR",
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 201);
+      const user = await User.findOne({ email: "journey.donor@example.com" });
+      assert.ok(user);
+      donorUserId = user._id.toString();
+
+      assert.equal(user.registrationCategory, "DONOR");
+      assert.equal(user.globalRole, "USER");
+      assert.equal(user.accountStatus, "PENDING_EMAIL_VERIFICATION");
+
+      // Verify no Phase 4 donation data fabricated
+      const rawObj = user.toObject() as unknown as Record<string, unknown>;
+      assert.equal(rawObj.donations, undefined);
+      assert.equal(rawObj.payments, undefined);
+      assert.equal(rawObj.receipts, undefined);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey D: Unauthenticated Resource Access
+  // -------------------------------------------------------------
 });
