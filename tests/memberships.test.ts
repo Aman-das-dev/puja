@@ -693,4 +693,58 @@ describe("Phase 4: Membership Management & Digital ID Cards", () => {
   // -------------------------------------------------------------
   // 5. QR Verification & Privacy Protection
   // -------------------------------------------------------------
+  describe("QR-Based Verification & Privacy Protection", () => {
+    it("valid active membership verifies successfully via public API with zero PII leakage", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/membership-verification/${approvedMembershipId}`
+      );
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.equal(body.data.verification.valid, true);
+      assert.equal(body.data.verification.status, "ACTIVE");
+      assert.equal(body.data.verification.memberName, "Siddhartha Sen");
+      assert.equal(body.data.verification.membershipNumber, approvedMembershipNumber);
+      assert.equal(body.data.verification.committeeName, committeeA.name);
+
+      // Verify NO PII leaked
+      const rawBody = JSON.stringify(body);
+      assert.ok(!rawBody.includes("p4.test.applicant@example.com"), "Must not leak email");
+      assert.ok(!rawBody.includes("98765 11111"), "Must not leak phone");
+      assert.ok(!rawBody.includes("Ring Road"), "Must not leak address");
+      assert.ok(!rawBody.includes("pandal decoration"), "Must not leak review notes/statements");
+      assert.ok(!rawBody.includes("COMMITTEE_MEMBER"), "Must not leak role internally");
+    });
+
+    it("unknown or invalid token returns 404", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/membership-verification/invalid-token-12345`
+      );
+      assert.equal(res.status, 404);
+      const body = await res.json();
+      assert.equal(body.success, false);
+    });
+
+    it("suspended membership returns valid: false in verification", async () => {
+      // Temporarily set membership to SUSPENDED
+      await Membership.findByIdAndUpdate(approvedMembershipId, { status: "SUSPENDED" });
+
+      const res = await testFetch(
+        `${BASE_URL}/api/membership-verification/${approvedMembershipId}`
+      );
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.data.verification.valid, false);
+      assert.equal(body.data.verification.status, "SUSPENDED");
+
+      // Restore to ACTIVE
+      await Membership.findByIdAndUpdate(approvedMembershipId, { status: "ACTIVE" });
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 6. PDF Card Downloads & Security
+  // -------------------------------------------------------------
 });
