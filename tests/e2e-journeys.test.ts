@@ -350,4 +350,91 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey F: Password Reset Workflow
   // -------------------------------------------------------------
+  describe("Journey F: Password Recovery & Global Session Revocation", () => {
+    const rawResetToken = generateRandomToken(32);
+    const newPassword = "NewPassword123!UpdatedSafe";
+
+    it("Forgot-password response is generic and prevents email enumeration", async () => {
+      const resRegistered = await testFetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "journey.committee@example.com" }),
+      });
+      assert.equal(resRegistered.status, 200);
+      const bodyRegistered = await resRegistered.json();
+
+      const resUnknown = await testFetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "nonexistent.user.xyz@example.com" }),
+      });
+      assert.equal(resUnknown.status, 200);
+      const bodyUnknown = await resUnknown.json();
+
+      assert.equal(bodyRegistered.message, bodyUnknown.message);
+    });
+
+    it("Consumes reset token, updates password, and revokes active sessions", async () => {
+      // 1. Create active session for committee user
+      const preResetToken = generateRandomToken(32);
+      await Session.create({
+        userId: committeeUserId,
+        tokenHash: hashToken(preResetToken),
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+      });
+
+      // 2. Insert valid reset token
+      await OneTimeToken.create({
+        userId: committeeUserId,
+        tokenHash: hashToken(rawResetToken),
+        purpose: "PASSWORD_RESET",
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      });
+
+      // 3. Reset password
+      const res = await testFetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: rawResetToken,
+          password: newPassword,
+          confirmPassword: newPassword,
+        }),
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+
+      // 4. Verify old password fails
+      const oldLoginRes = await testFetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "journey.committee@example.com",
+          password: "CommitteePassword123!Safe",
+        }),
+      });
+      assert.equal(oldLoginRes.status, 401);
+
+      // 5. Verify new password succeeds
+      const newLoginRes = await testFetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "journey.committee@example.com",
+          password: newPassword,
+        }),
+      });
+      assert.equal(newLoginRes.status, 200);
+
+      // 6. Verify previous session was revoked
+      const preResetSession = await Session.findOne({ tokenHash: hashToken(preResetToken) });
+      assert.ok(preResetSession?.revokedAt !== null, "Prior session must be revoked after password reset");
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey G: Privilege Escalation Prevention
+  // -------------------------------------------------------------
 });
