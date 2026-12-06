@@ -2,7 +2,7 @@
 
 **One Platform. Every Puja. Every Community.**
 
-PujaSphere is a universal Puja and festival management platform designed for committees, communities, and organizers of all traditions. It provides modern tools for managing memberships, volunteers, events, donations, and digital ID cards â€” all in one place.
+PujaSphere is a universal Puja and festival management platform designed for committees, communities, and organizers of all traditions. It provides modern tools for managing memberships, volunteers, events, donations, and digital ID cards — all in one place.
 
 ---
 
@@ -178,8 +178,8 @@ npm start
 | **Donor** | Community contributors registering for donation tracking. | Creates unverified account with `globalRole: USER`. No donation or payment transaction is initiated at registration. |
 
 ### Global Roles
-- `USER` â€” Standard role assigned to all public sign-ups.
-- `SUPER_ADMIN` â€” System-wide administrator.
+- `USER` — Standard role assigned to all public sign-ups.
+- `SUPER_ADMIN` — System-wide administrator.
 
 > **Creating the First Administrator:**
 > Public registration intentionally forbids selecting administrative roles. The initial `SUPER_ADMIN` must be provisioned directly in the database (or via an internal CLI migration script) in a controlled deployment environment.
@@ -241,8 +241,8 @@ npm start
 2. Choose a category, fill in your details, and submit.
 3. In the terminal, find the verification link printed by the dev email handler:
    ```text
-   ðŸ“§ [DEV EMAIL] Verification Link for your-email:
-   ðŸ”— http://localhost:3000/verify-email?token=...
+   📧 [DEV EMAIL] Verification Link for your-email:
+   🔗 http://localhost:3000/verify-email?token=...
    ```
 4. Open the link to verify your account.
 
@@ -339,4 +339,11 @@ npm start
 7. Verify that creating a `Draft` or `Committee-Only` event strictly returns a 404 on the public route `/events/[draftSlug]`.
 
 ---
+
+## Features Deferred to Later Phases (Do Not Implement Yet)
+
+- Volunteer applications, shift assignment, attendance tracking, and volunteer scheduling (Phase 6)
+- Online donations, payment gateways (Razorpay/Stripe), 80G tax receipts, and donor ledgers (Phase 6)
+- Financial ledgers, expense tracking, income categorization, and balance sheets (Phase 7)
+- Ticket sales, paid prasadam bookings, and entry pass scanning (Phase 7)
 
