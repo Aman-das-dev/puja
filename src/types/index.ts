@@ -293,3 +293,67 @@ export interface PublicMembershipVerification {
 /* Phase 5: Puja & Event Management Types                             */
 /* ================================================================== */
 
+export type EventType =
+  | "PUJA_CEREMONY"
+  | "FESTIVAL"
+  | "CULTURAL_PROGRAM"
+  | "PROCESSION"
+  | "COMMUNITY_MEETING"
+  | "WORKSHOP"
+  | "ANNOUNCEMENT"
+  | "OTHER";
+
+export type EventVisibility = "PUBLIC" | "COMMITTEE_ONLY";
+
+export type EventStatus = "DRAFT" | "PUBLISHED" | "CANCELLED" | "COMPLETED";
+
+export interface SafeEvent {
+  id: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  title: string;
+  slug: string;
+  description: string;
+  eventType: EventType;
+  festivalType: FestivalType;
+  customFestivalName?: string;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  venueName: string;
+  venueAddress: string;
+  mapUrl?: string;
+  coverImageUrl?: string;
+  visibility: EventVisibility;
+  status: EventStatus;
+  createdBy: string;
+  updatedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicEvent {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  eventType: EventType;
+  festivalType: FestivalType;
+  customFestivalName?: string;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  venueName: string;
+  venueAddress: string;
+  mapUrl?: string;
+  coverImageUrl?: string;
+  status: EventStatus;
+  committeeName: string;
+  committeeSlug: string;
+}
+
+/* ================================================================== */
+/* Phase 6: Volunteer Management & Shift Scheduling Types             */
+/* ================================================================== */
+
