@@ -651,3 +651,80 @@ export interface FinanceSummary {
 /* ================================================================== */
 
 /** Payment status lifecycle across gateway and webhook reconciliation. */
+export type PaymentTransactionStatus =
+  | "CREATED"
+  | "PENDING"
+  | "AUTHORIZED"
+  | "CAPTURED"
+  | "FAILED"
+  | "CANCELLED"
+  | "REFUND_PENDING"
+  | "PARTIALLY_REFUNDED"
+  | "REFUNDED";
+
+/** Sanitized Payment Transaction returned to client. */
+export interface SafePaymentTransaction {
+  id: string;
+  committeeId: string;
+  donationId: string;
+  provider: "RAZORPAY";
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  amountPaise: number;
+  formattedAmount: string;
+  currency: string;
+  status: PaymentTransactionStatus;
+  failureCode?: string;
+  failureMessage?: string;
+  refundId?: string;
+  refundAmountPaise?: number;
+  refundedAt?: string | null;
+  capturedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Client payload for Razorpay order initiation. */
+export interface CreateRazorpayOrderPayload {
+  committeeSlug: string;
+  amount: number | string;
+  currency?: string;
+  purpose?: string;
+  eventId?: string;
+  donorName: string;
+  donorEmail?: string;
+  donorPhone?: string;
+  isAnonymous?: boolean;
+  idempotencyKey?: string;
+}
+
+/** Server response returning Razorpay Checkout parameters. */
+export interface RazorpayOrderInitData {
+  orderId: string;
+  donationId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  committeeName: string;
+  committeeSlug: string;
+  purpose: string;
+  donorName: string;
+  donorEmail?: string;
+  donorPhone?: string;
+}
+
+/** Verification response from server. */
+export interface RazorpayVerifyResult {
+  donationId: string;
+  orderId: string;
+  paymentId: string;
+  status: PaymentTransactionStatus;
+  receiptNumber?: string;
+  receiptUrl?: string;
+}
+
+/* ================================================================== */
+/* Phase 9: Notifications & Communication Center Types                */
+/* ================================================================== */
+
+/** Notification categories. */
