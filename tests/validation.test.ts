@@ -111,3 +111,29 @@ describe("Registration Validation Schema", () => {
   });
 });
 
+describe("Login Validation Schema", () => {
+  it("accepts valid login format", () => {
+    const res = loginSchema.safeParse({
+      email: "user@example.com",
+      password: "Password123456",
+    });
+    assert.equal(res.success, true);
+  });
+
+  it("rejects invalid email in login", () => {
+    const res = loginSchema.safeParse({
+      email: "invalid-email",
+      password: "Password123456",
+    });
+    assert.equal(res.success, false);
+  });
+
+  it("rejects missing password in login", () => {
+    const res = loginSchema.safeParse({
+      email: "user@example.com",
+      password: "",
+    });
+    assert.equal(res.success, false);
+  });
+});
+
