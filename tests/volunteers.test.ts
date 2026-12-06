@@ -723,4 +723,135 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
   /* ------------------------------------------------------------------ */
   /* 3. Shift Attendance Tracking                                       */
   /* ------------------------------------------------------------------ */
+  describe("Shift Attendance Tracking", () => {
+    let attendanceRecordId = "";
+
+    it("14. prevents volunteers from recording or modifying their own attendance", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/attendance`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${volunteer1.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer1.id,
+            attendanceStatus: "PRESENT",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 403);
+      const data = await res.json();
+      assert.equal(data.success, false);
+    });
+
+    it("15. allows coordinator to record attendance with valid check-in and check-out", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/attendance`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer1.id,
+            attendanceStatus: "PRESENT",
+            checkInTime: "2026-10-18T16:05:00.000Z",
+            checkOutTime: "2026-10-18T20:10:00.000Z",
+            notes: "Arrived on time and managed east gate crowd smoothly",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.attendanceStatus, "PRESENT");
+      attendanceRecordId = data.data.id;
+
+      // Verify audit log
+      const audit = await AuditLog.findOne({
+        action: "ATTENDANCE_RECORDED",
+        "metadata.shiftId": createdShiftId,
+        "metadata.volunteerId": volunteer1.id,
+      });
+      assert.ok(audit, "ATTENDANCE_RECORDED must be logged in AuditLog");
+    });
+
+    it("16. rejects duplicate attendance records for the same shift and volunteer", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/attendance`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer1.id,
+            attendanceStatus: "LATE",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 409);
+      const data = await res.json();
+      assert.equal(data.success, false);
+      assert.match(data.message, /already exists/i);
+    });
+
+    it("17. rejects check-out time earlier than check-in time", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/attendance`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer2.id,
+            attendanceStatus: "PRESENT",
+            checkInTime: "2026-10-18T18:00:00.000Z",
+            checkOutTime: "2026-10-18T17:00:00.000Z", // 1 hour earlier
+          }),
+        }
+      );
+
+      assert.equal(res.status, 400);
+      const data = await res.json();
+      assert.equal(data.success, false);
+      assert.ok(data.errors?.checkOutTime, "Validation error must flag checkOutTime");
+    });
+
+    it("18. preserves cancelled shifts and historical audit records", async () => {
+      // Coordinator deletes/cancels shift
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+
+      // Verify shift document still exists in MongoDB with status = CANCELLED
+      const preservedShift = await Shift.findById(createdShiftId);
+      assert.ok(preservedShift, "Shift must not be permanently deleted");
+      assert.equal(preservedShift.status, "CANCELLED");
+
+      // Verify SHIFT_CANCELLED audit log
+      const audit = await AuditLog.findOne({
+        action: "SHIFT_CANCELLED",
+        "metadata.shiftId": createdShiftId,
+      });
+      assert.ok(audit, "SHIFT_CANCELLED must be recorded in AuditLog");
+    });
+  });
 });
