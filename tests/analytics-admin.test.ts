@@ -214,4 +214,69 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
   // --------------------------------------------------------------------------
   // Requirement 1 & 2: Committee Analytics & Tenant Isolation
   // --------------------------------------------------------------------------
+  it("1. Committee analytics contain only records from the requested committee (Tenant Isolation)", async () => {
+    const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}/analytics`, {
+      headers: {
+        Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.equal(json.data.committee.id, committeeA.id);
+
+    // Verified donations should only reflect Committee A (5,000 INR = 500,000 paise), NOT Committee B (9,000 INR)
+    assert.equal(json.data.finances.verifiedDonationsPaise, 500000);
+  });
+
+  it("2. Metrics accurately reflect the underlying database records", async () => {
+    const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}/analytics`, {
+      headers: {
+        Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+
+    assert.equal(json.data.members.total, 1);
+    assert.equal(json.data.members.active, 1);
+    assert.equal(json.data.finances.verifiedDonationsPaise, 500000);
+    assert.equal(json.data.finances.approvedExpensesPaise, 150000);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 3: Financial Classification & Net Balance Precision
+  // --------------------------------------------------------------------------
+  it("3. Pending, cancelled, and refunded records are classified correctly (excluding refunded from net balance)", async () => {
+    const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}/analytics`, {
+      headers: {
+        Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    const finances = json.data.finances;
+
+    // Verified: 500,000 paise (5,000 INR)
+    assert.equal(finances.verifiedDonationsPaise, 500000);
+    // Pending: 200,000 paise (2,000 INR)
+    assert.equal(finances.pendingDonationsPaise, 200000);
+    // Refunded & Cancelled: 100,000 + 50,000 = 150,000 paise
+    assert.equal(finances.refundedDonationsPaise, 150000);
+    // Approved Expense: 150,000 paise (1,500 INR)
+    assert.equal(finances.approvedExpensesPaise, 150000);
+    // Pending Expense: 60,000 paise (600 INR)
+    assert.equal(finances.pendingExpensesPaise, 60000);
+
+    // Net Recorded Balance = Verified (500,000) - Approved Expenses (150,000) = 350,000 paise (3,500 INR)
+    // Refunded and cancelled donations are NEVER added to verified collections.
+    assert.equal(finances.netRecordedBalancePaise, 350000);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 4: Filters
+  // --------------------------------------------------------------------------
 });
