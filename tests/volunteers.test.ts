@@ -462,4 +462,265 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
   /* ------------------------------------------------------------------ */
   /* 2. Shifts & Scheduling Validations                                  */
   /* ------------------------------------------------------------------ */
+  describe("Shifts & Scheduling", () => {
+    it("7. rejects shifts with invalid dates where end time is earlier than start time", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P6-Invalid Date Shift",
+            responsibility: "Crowd management",
+            description: "Shift with backward dates",
+            startDate: "2026-10-20T18:00:00.000Z",
+            endDate: "2026-10-20T15:00:00.000Z", // 3 hours before start
+            venue: "Main Pandal Gate",
+            requiredVolunteers: 2,
+          }),
+        }
+      );
+
+      assert.equal(res.status, 400);
+      const data = await res.json();
+      assert.equal(data.success, false);
+      assert.ok(data.errors?.endDate, "Must provide validation error on endDate");
+    });
+
+    it("8. allows coordinator to create a valid shift in their committee", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P6-Maha Saptami Crowd Management",
+            responsibility: "Crowd management",
+            description: "Evening queue management and crowd flow coordination",
+            startDate: "2026-10-18T16:00:00.000Z",
+            endDate: "2026-10-18T20:00:00.000Z",
+            venue: "Pandal East Gate Corridor",
+            requiredVolunteers: 2, // Capacity = 2
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.title, "P6-Maha Saptami Crowd Management");
+      assert.equal(data.data.status, "OPEN");
+      assert.equal(data.data.requiredVolunteers, 2);
+      createdShiftId = data.data.id;
+
+      // Check audit log
+      const audit = await AuditLog.findOne({
+        action: "SHIFT_CREATED",
+        "metadata.shiftId": createdShiftId,
+      });
+      assert.ok(audit, "SHIFT_CREATED must be recorded in AuditLog");
+    });
+
+    it("9. allows coordinator to assign an approved volunteer to a shift", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/assignments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer1.id,
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.volunteerId, volunteer1.id);
+      createdAssignmentId = data.data.id;
+
+      // Verify Shift updated
+      const updatedShift = await Shift.findById(createdShiftId);
+      assert.equal(updatedShift?.assignedVolunteerIds.length, 1);
+      assert.equal(updatedShift?.status, "OPEN");
+
+      // Verify Audit Log
+      const audit = await AuditLog.findOne({
+        action: "VOLUNTEER_ASSIGNED",
+        "metadata.shiftId": createdShiftId,
+        "metadata.volunteerId": volunteer1.id,
+      });
+      assert.ok(audit, "VOLUNTEER_ASSIGNED must be logged in AuditLog");
+    });
+
+    it("10. rejects duplicate assignment of the same volunteer to the same shift", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/assignments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer1.id,
+          }),
+        }
+      );
+
+      assert.equal(res.status, 409);
+      const data = await res.json();
+      assert.equal(data.success, false);
+      assert.match(data.message, /already assigned to this shift/i);
+    });
+
+    it("11. rejects assignment when shift capacity has been reached", async () => {
+      // Assign Volunteer 2 to fill the 2nd spot (Capacity = 2)
+      const res1 = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/assignments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer2.id,
+          }),
+        }
+      );
+      assert.equal(res1.status, 201);
+
+      // Verify shift status is now FILLED
+      const filledShift = await Shift.findById(createdShiftId);
+      assert.equal(filledShift?.status, "FILLED");
+      assert.equal(filledShift?.assignedVolunteerIds.length, 2);
+
+      // Attempt to assign 3rd volunteer (regularUser) beyond capacity
+      const resOver = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/assignments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: regularUser.id,
+          }),
+        }
+      );
+
+      assert.equal(resOver.status, 400);
+      const dataOver = await resOver.json();
+      assert.match(dataOver.message, /full volunteer capacity/i);
+    });
+
+    it("12. prevents concurrent overbooking of a shift (concurrency safety)", async () => {
+      // Create a shift with capacity = 1
+      const shiftDoc = await Shift.create({
+        committeeId: committeeA.id,
+        title: "P6-Single Spot Concurrent Test",
+        responsibility: "Registration desk",
+        description: "Only one spot available",
+        startDate: new Date("2026-10-19T10:00:00.000Z"),
+        endDate: new Date("2026-10-19T14:00:00.000Z"),
+        venue: "Front Desk",
+        requiredVolunteers: 1,
+        assignedVolunteerIds: [],
+        status: "OPEN",
+        createdBy: coordinatorA.id,
+      });
+
+      // Fire 2 concurrent assignment requests for 2 different volunteers
+      const [resA, resB] = await Promise.all([
+        testFetch(
+          `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${shiftDoc._id}/assignments`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+            },
+            body: JSON.stringify({ volunteerId: volunteer1.id }),
+          }
+        ),
+        testFetch(
+          `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${shiftDoc._id}/assignments`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+            },
+            body: JSON.stringify({ volunteerId: volunteer2.id }),
+          }
+        ),
+      ]);
+
+      const statuses = [resA.status, resB.status];
+      // Exactly one should succeed with 201, the other must be rejected (400 or 409)
+      assert.ok(
+        statuses.includes(201),
+        "At least one concurrent assignment must succeed"
+      );
+      assert.ok(
+        statuses.includes(400) || statuses.includes(409),
+        "The concurrent overbooking request must be rejected"
+      );
+
+      const finalShift = await Shift.findById(shiftDoc._id);
+      assert.equal(finalShift?.assignedVolunteerIds.length, 1);
+    });
+
+    it("13. detects and prevents overlapping shift assignments for the same volunteer", async () => {
+      // volunteer1 is already scheduled for 2026-10-18T16:00:00Z to 20:00:00Z (Shift 1)
+      // Create Shift 2 with overlapping time: 2026-10-18T18:00:00Z to 22:00:00Z
+      const shift2 = await Shift.create({
+        committeeId: committeeA.id,
+        title: "P6-Overlapping Evening Shift",
+        responsibility: "Prasad distribution",
+        description: "Overlaps with crowd shift",
+        startDate: new Date("2026-10-18T18:00:00.000Z"),
+        endDate: new Date("2026-10-18T22:00:00.000Z"),
+        venue: "Kitchen / Dining Pandal",
+        requiredVolunteers: 2,
+        assignedVolunteerIds: [],
+        status: "OPEN",
+        createdBy: coordinatorA.id,
+      });
+
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${shift2._id}/assignments`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${coordinatorA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            volunteerId: volunteer1.id,
+          }),
+        }
+      );
+
+      assert.equal(res.status, 409);
+      const data = await res.json();
+      assert.equal(data.success, false);
+      assert.match(data.message, /Scheduling conflict: Volunteer is already assigned/i);
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 3. Shift Attendance Tracking                                       */
+  /* ------------------------------------------------------------------ */
 });
