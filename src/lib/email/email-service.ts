@@ -348,3 +348,35 @@ export async function sendVolunteerApplicationApprovedEmail(
 /**
  * Sends a notification email when a volunteer application is rejected.
  */
+export async function sendVolunteerApplicationRejectedEmail(
+  to: string,
+  name: string,
+  committeeName: string,
+  rejectionReason?: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `Update regarding your volunteer application - ${committeeName}`;
+  const text = `Hello ${name},\n\nYour volunteer application for ${committeeName} was reviewed. At this time, the committee was unable to accept the application.${rejectionReason ? `\n\nReason: ${rejectionReason}` : ""}\n\nThank you for your devotion and willingness to serve.`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\nðŸ“§ [DEV EMAIL] Volunteer Application Rejected for ${to} (${committeeName})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
+/**
+ * Sends a notification email when a volunteer is assigned to a shift.
+ */
