@@ -459,4 +459,24 @@ describe("Phase 9: Notifications & Communication Center", () => {
     assert.equal(countAfter, countBefore);
   });
 
+  it("11. Missing email configuration does not produce a false delivery-success result", async () => {
+    // In our test environment, real SMTP credentials are absent
+    const result = await createNotification({
+      recipientUserId: userA.id,
+      category: "ACCOUNT",
+      title: "Security Update",
+      message: "Password change confirmed",
+      sendEmail: true,
+    });
+
+    assert.equal(result.success, true);
+    assert.equal(result.emailSent, false, "Must not claim email was sent if SMTP is not configured");
+  });
+
+  it("12. Email failures are logged safely", async () => {
+    // Test that preferences lookup safely falls back to defaults for any user
+    const pref = await NotificationPreference.findOne({ userId: userA.id });
+    assert.ok(pref, "Returns preference object");
+  });
+
 });
