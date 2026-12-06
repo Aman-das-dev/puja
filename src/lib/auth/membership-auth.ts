@@ -114,3 +114,182 @@ export async function submitMembershipApplication(
  * Restricted to active COMMITTEE_ADMIN members of the target committee.
  * Prevents self-approval.
  */
+export async function reviewMembershipApplication(
+  adminUser: SafeUser,
+  slugOrId: string,
+  applicationId: string,
+  action: "APPROVE" | "REJECT",
+  reviewNote?: string,
+  ipAddress?: string,
+  userAgent?: string
+): Promise<{
+  application: SafeMembershipApplication;
+  membership?: SafeMembership;
+}> {
+  // 1. Enforce COMMITTEE_ADMIN in the specific committee
+  const { committee } = await requireCommitteeAdmin(slugOrId);
+
+  await connectToDatabase();
+
+  // 2. Retrieve the application scoped to this committee (strict tenant isolation)
+  const appDoc = await MembershipApplication.findOne({
+    _id: applicationId,
+    committeeId: committee._id,
+  });
+
+  if (!appDoc) {
+    throw new AuthError("Membership application not found", 404);
+  }
+
+  if (appDoc.status !== "PENDING") {
+    throw new AuthError(
+      `Application is already ${appDoc.status.toLowerCase()} and cannot be modified.`,
+      400
+    );
+  }
+
+  // 3. Strict Self-Approval Prevention
+  if (appDoc.userId.toString() === adminUser.id) {
+    throw new AuthError(
+      "Self-approval is forbidden. Committee administrators cannot review their own application.",
+      403
+    );
+  }
+
+  const applicant = await User.findById(appDoc.userId);
+  if (!applicant) {
+    throw new AuthError("Applicant account no longer exists", 404);
+  }
+
+  const now = new Date();
+
+  // 4. Handle Rejection
+  if (action === "REJECT") {
+    appDoc.status = "REJECTED";
+    appDoc.reviewedBy = new mongoose.Types.ObjectId(adminUser.id);
+    appDoc.reviewedAt = now;
+    appDoc.reviewNote = reviewNote?.trim() || undefined;
+    await appDoc.save();
+
+    await logAuditEvent({
+      userId: adminUser.id,
+      committeeId: committee._id.toString(),
+      action: "MEMBERSHIP_APPLICATION_REJECTED",
+      metadata: {
+        applicationId,
+        applicantUserId: appDoc.userId.toString(),
+        reviewNote,
+        userAgent,
+      },
+      ipAddress,
+    });
+
+    sendApplicationRejectedEmail(
+      applicant.email,
+      applicant.name,
+      committee.name,
+      reviewNote
+    ).catch(() => {});
+
+    sendNotification({
+      recipientUserId: appDoc.userId.toString(),
+      committeeId: committee._id.toString(),
+      category: "MEMBERSHIP",
+      title: "Membership Application Update",
+      message: `Your membership application for ${committee.name} was not approved.${reviewNote ? ` Note: ${reviewNote}` : ""}`,
+      destinationPath: "/memberships",
+      deduplicationKey: `membership-rejected-${appDoc._id.toString()}`,
+      metadata: { applicationId: appDoc._id.toString() },
+    }).catch(() => {});
+
+    return { application: toSafeMembershipApplication(appDoc, committee, applicant) };
+  }
+
+  // 5. Handle Approval
+  // Atomically generate member number & cryptographic QR token
+  const membershipNumber = await allocateNextMembershipNumber(committee);
+  const { tokenHash } = generateQrVerificationToken();
+
+  // Create or update CommitteeMembership relationship
+  await CommitteeMembership.findOneAndUpdate(
+    {
+      userId: appDoc.userId,
+      committeeId: committee._id,
+    },
+    {
+      $set: {
+        role: "COMMITTEE_MEMBER",
+        status: "ACTIVE",
+        joinedAt: now,
+      },
+    },
+    {
+      upsert: true,
+      returnDocument: "after",
+    }
+  );
+
+  // Create Membership record
+  const membershipDoc = await Membership.create({
+    userId: appDoc.userId,
+    committeeId: committee._id,
+    applicationId: appDoc._id,
+    membershipNumber,
+    role: "COMMITTEE_MEMBER",
+    status: "ACTIVE",
+    issuedAt: now,
+    approvedBy: new mongoose.Types.ObjectId(adminUser.id),
+    qrTokenHash: tokenHash,
+    qrTokenCreatedAt: now,
+  });
+
+  // Mark application as APPROVED
+  appDoc.status = "APPROVED";
+  appDoc.reviewedBy = new mongoose.Types.ObjectId(adminUser.id);
+  appDoc.reviewedAt = now;
+  appDoc.reviewNote = reviewNote?.trim() || undefined;
+  await appDoc.save();
+
+  await logAuditEvent({
+    userId: adminUser.id,
+    committeeId: committee._id.toString(),
+    action: "MEMBERSHIP_APPLICATION_APPROVED",
+    metadata: {
+      applicationId,
+      applicantUserId: appDoc.userId.toString(),
+      membershipNumber,
+      userAgent,
+    },
+    ipAddress,
+  });
+
+  sendApplicationApprovedEmail(
+    applicant.email,
+    applicant.name,
+    committee.name,
+    membershipNumber
+  ).catch(() => {});
+
+  sendNotification({
+    recipientUserId: appDoc.userId.toString(),
+    committeeId: committee._id.toString(),
+    category: "MEMBERSHIP",
+    title: "Membership Application Approved",
+    message: `Your membership application for ${committee.name} has been approved! Your member number is ${membershipNumber}.`,
+    destinationPath: "/memberships",
+    deduplicationKey: `membership-approved-${appDoc._id.toString()}`,
+    metadata: { applicationId: appDoc._id.toString(), membershipNumber },
+  }).catch(() => {});
+
+  const safeMembership = toSafeMembership(membershipDoc, committee, applicant);
+
+  return {
+    application: toSafeMembershipApplication(appDoc, committee, applicant),
+    membership: safeMembership,
+  };
+}
+
+/**
+ * Lists all membership applications for a committee.
+ * Restricted to authorized committee administrators.
+ */
