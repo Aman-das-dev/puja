@@ -285,3 +285,35 @@ export async function sendApplicationApprovedEmail(
 /**
  * Sends a notification email when a membership application is rejected.
  */
+export async function sendApplicationRejectedEmail(
+  to: string,
+  name: string,
+  committeeName: string,
+  reviewNote?: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `Update regarding your membership application - ${committeeName}`;
+  const text = `Hello ${name},\n\nYour membership application for ${committeeName} was reviewed. At this time, the committee was unable to approve the application.${reviewNote ? `\n\nNote from reviewer: ${reviewNote}` : ""}\n\nThank you for your interest in PujaSphere.`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\nðŸ“§ [DEV EMAIL] Application Rejected for ${to} (${committeeName})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
+/**
+ * Sends a notification email when a volunteer application is approved.
+ */
