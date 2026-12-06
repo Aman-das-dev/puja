@@ -339,4 +339,84 @@ describe("Phase 5: Puja & Event Management System", () => {
     });
   });
 
+  describe("2. Event Mutation & Cross-Committee Isolation", () => {
+    it("allows committee admin to edit events in their own committee", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events/${createdEventId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Maha Ashtami Pushpanjali & Sandhi Puja",
+            venueName: "Alpha Main Pandal & Courtyard",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.equal(json.success, true);
+      assert.equal(
+        json.data.event.title,
+        "P5-Maha Ashtami Pushpanjali & Sandhi Puja"
+      );
+      assert.equal(
+        json.data.event.venueName,
+        "Alpha Main Pandal & Courtyard"
+      );
+
+      // Verify AuditLog for update
+      const audit = await AuditLog.findOne({
+        action: "EVENT_UPDATED",
+        committeeId: new mongoose.Types.ObjectId(committeeA.id),
+        "metadata.eventId": createdEventId,
+      });
+      assert.ok(audit, "Expected EVENT_UPDATED audit record");
+    });
+
+    it("prevents committee admin of another committee from editing this event (direct workspace access)", async () => {
+      // Admin B tries to edit Admin A's event inside workspace A
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events/${createdEventId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminB.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Malicious Hijack Attempt",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 403);
+    });
+
+    it("prevents cross-committee tenant access (Admin B accessing Event A via Workspace B)", async () => {
+      // Admin B tries to target Event A using workspace B path
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeB.slug}/events/${createdEventId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminB.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Cross-Tenant Tamper Attempt",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 404);
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.ok(json.message.includes("not found in this committee"));
+    });
+  });
+
 });
