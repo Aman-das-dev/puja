@@ -169,3 +169,68 @@ npm start
 
 ---
 
+## Registration Categories & Role Architecture
+
+| Category | Description | Phase 2 Scope |
+|---|---|---|
+| **Committee Member Applicant** | Community members applying to join festival planning. | Creates unverified account with `globalRole: USER`. Committee assignment and review occur in Phase 3. |
+| **Volunteer Applicant** | Individuals offering volunteer assistance during festivals. | Creates unverified account with `globalRole: USER`. Shift coordination and roster approval occur in later phases. |
+| **Donor** | Community contributors registering for donation tracking. | Creates unverified account with `globalRole: USER`. No donation or payment transaction is initiated at registration. |
+
+### Global Roles
+- `USER` â€” Standard role assigned to all public sign-ups.
+- `SUPER_ADMIN` â€” System-wide administrator.
+
+> **Creating the First Administrator:**
+> Public registration intentionally forbids selecting administrative roles. The initial `SUPER_ADMIN` must be provisioned directly in the database (or via an internal CLI migration script) in a controlled deployment environment.
+
+---
+
+## API Endpoints
+
+### Authentication & Account APIs
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/auth/register` | Registers an applicant in one of the 3 categories. Dispatches verification email. |
+| `POST` | `/api/auth/login` | Authenticates email + password. Issues secure HTTP-only session cookie. |
+| `POST` | `/api/auth/logout` | Revokes the database session and clears the session cookie. |
+| `GET` | `/api/auth/me` | Returns sanitized safe profile of currently authenticated user. |
+| `POST` | `/api/auth/verify-email` | Atomically consumes a verification token and activates the account. |
+| `POST` | `/api/auth/resend-verification` | Issues a new verification link (anti-enumeration response). |
+| `POST` | `/api/auth/forgot-password` | Issues a password recovery link (anti-enumeration response). |
+| `POST` | `/api/auth/reset-password` | Resets password, consumes token, and revokes all active sessions. |
+| `GET` | `/api/health` | Read-only system and database readiness check. |
+
+### Workspace & Committee APIs (Phase 3)
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/workspaces` | Lists all active workspaces where the current verified user holds an active membership. |
+| `POST` | `/api/workspaces` | Atomically provisions a new committee workspace and assigns the creator `COMMITTEE_ADMIN`. |
+| `GET` | `/api/workspaces/[slug]` | Retrieves details and current user role for an authorized committee workspace. |
+| `PATCH` | `/api/workspaces/[slug]` | Updates permitted workspace profile and settings (`COMMITTEE_ADMIN` only). |
+
+### Membership & Digital ID APIs (Phase 4)
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/workspaces/[slug]/membership-applications` | Submit a membership application for a committee workspace |
+| `GET` | `/api/workspaces/[slug]/membership-applications` | List applications in review queue (`COMMITTEE_ADMIN` only) |
+| `GET` | `/api/workspaces/[slug]/membership-applications/[applicationId]` | Retrieve a specific application (`COMMITTEE_ADMIN` only) |
+| `PATCH` | `/api/workspaces/[slug]/membership-applications/[applicationId]` | Approve or reject an application (`COMMITTEE_ADMIN` only; self-approval blocked) |
+| `GET` | `/api/workspaces/[slug]/members` | View committee-scoped member roster (`COMMITTEE_ADMIN` only) |
+| `GET` | `/api/memberships` | List authenticated user's approved digital passes across all committees |
+| `GET` | `/api/memberships/[membershipId]` | Retrieve details of an authorized membership pass |
+| `GET` | `/api/memberships/[membershipId]/card` | Download official digital membership card in PDF format |
+| `GET` | `/api/membership-verification/[token]` | Public, rate-limited QR verification (returns minimal status, zero PII) |
+
+### Event & Ceremony Management APIs (Phase 5)
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/workspaces/[slug]/events` | List committee events with filtering (search, festival, status, type, upcoming) and pagination (`COMMITTEE_MEMBER`+ can view; drafts restricted to managers) |
+| `POST` | `/api/workspaces/[slug]/events` | Create a new ceremony or festival event (`COMMITTEE_ADMIN` only) |
+| `GET` | `/api/workspaces/[slug]/events/[eventId]` | Retrieve single event details scoped to committee (`COMMITTEE_MEMBER`+; drafts restricted to managers) |
+| `PATCH` | `/api/workspaces/[slug]/events/[eventId]` | Update event details, publish, cancel, or complete ceremony (`COMMITTEE_ADMIN` only) |
+| `DELETE` | `/api/workspaces/[slug]/events/[eventId]` | Soft-cancel published/completed events or permanently delete drafts (`COMMITTEE_ADMIN` only) |
+| `GET` | `/api/events/[eventSlug]` | Public rate-limited ceremony detail page (returns minimal safe public fields; strictly blocks drafts and private events) |
+
+---
+
