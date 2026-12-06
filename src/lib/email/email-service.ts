@@ -317,3 +317,34 @@ export async function sendApplicationRejectedEmail(
 /**
  * Sends a notification email when a volunteer application is approved.
  */
+export async function sendVolunteerApplicationApprovedEmail(
+  to: string,
+  name: string,
+  committeeName: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `Welcome Volunteer! Application Approved for ${committeeName}`;
+  const text = `Congratulations ${name}!\n\nYour volunteer application for ${committeeName} has been approved.\n\nYou can view upcoming shifts and assignments at: ${env.APP_URL}/workspaces`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\nðŸ“§ [DEV EMAIL] Volunteer Application Approved for ${to} (${committeeName})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
+/**
+ * Sends a notification email when a volunteer application is rejected.
+ */
