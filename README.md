@@ -78,3 +78,94 @@ PujaSphere is a universal Puja and festival management platform designed for com
 
 ---
 
+## Prerequisites
+
+- **Node.js** 20.x or 24.x
+- **npm** 9 or later
+- **MongoDB** (local MongoDB instance running on port 27017 or a [MongoDB Atlas](https://www.mongodb.com/atlas) connection URI)
+
+---
+
+## Environment Configuration
+
+Copy the example environment file:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Configure your `.env.local`:
+
+```env
+# MongoDB Connection String (Required)
+MONGODB_URI=mongodb://localhost:27017/pujasphere
+
+# Application Mode
+NODE_ENV=development
+
+# Application Base URL (Used for absolute email links)
+APP_URL=http://localhost:3000
+
+# Session Configuration
+SESSION_COOKIE_NAME=pujasphere_session
+SESSION_TTL_HOURS=72
+
+# Token Lifespans (minutes)
+VERIFICATION_TOKEN_TTL_MINUTES=30
+PASSWORD_RESET_TOKEN_TTL_MINUTES=30
+
+# Rate Limiting
+AUTH_RATE_LIMIT_WINDOW_SECONDS=60
+AUTH_RATE_LIMIT_MAX_ATTEMPTS=5
+
+# SMTP Email Configuration (Optional in local development)
+# In development, if SMTP is omitted, verification links are printed to the console
+# and stored in the development email outbox.
+# SMTP_HOST=smtp.example.com
+# SMTP_PORT=587
+# SMTP_USER=smtp-username
+# SMTP_PASSWORD=smtp-password
+EMAIL_FROM=PujaSphere <noreply@pujasphere.org>
+```
+
+> **Security Note:** Never commit `.env.local` to Git. The `.gitignore` file excludes it by default.
+
+---
+
+## Installation & Commands
+
+### 1. Install Dependencies
+```powershell
+npm install
+```
+
+### 2. Start Development Server
+```powershell
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+### 3. Run Automated Tests
+```powershell
+npm test
+```
+Executes all unit and integration tests (validation, password security, token hashing, role and account status enforcement).
+
+### 4. Run Linting
+```powershell
+npm run lint
+```
+
+### 5. Type Checking
+```powershell
+npx tsc --noEmit
+```
+
+### 6. Production Build
+```powershell
+npm run build
+npm start
+```
+
+---
+
