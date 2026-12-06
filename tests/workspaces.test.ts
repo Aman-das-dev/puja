@@ -522,4 +522,116 @@ describe("Phase 3: Multi-Committee Workspaces & Tenant Isolation", () => {
   // -------------------------------------------------------------
   // 5. Workspace Settings Management
   // -------------------------------------------------------------
+  describe("Workspace Settings Management", () => {
+    it("COMMITTEE_ADMIN can update permitted settings", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+        body: JSON.stringify({
+          description: "Updated description for Committee A",
+          address: "New Pandal Ground, Ring Road",
+          contactPhone: "+91 99999 88888",
+        }),
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.equal(body.data.workspace.committee.description, "Updated description for Committee A");
+      assert.equal(body.data.workspace.committee.address, "New Pandal Ground, Ring Road");
+
+      // Verify audit log entry
+      const audit = await AuditLog.findOne({
+        committeeId: committeeA.id,
+        action: "WORKSPACE_SETTINGS_UPDATED",
+      });
+      assert.ok(audit);
+    });
+
+    it("Regular COMMITTEE_MEMBER cannot update settings (403)", async () => {
+      // Create user C as ordinary COMMITTEE_MEMBER in Committee A
+      const passwordHash = await hashPassword("StrongPassword123!");
+      const docC = await User.create({
+        name: "User Charlie",
+        email: "workspace.test.c@example.com",
+        normalizedEmail: "workspace.test.c@example.com",
+        passwordHash,
+        globalRole: "USER",
+        registrationCategory: "COMMITTEE_MEMBER",
+        accountStatus: "ACTIVE",
+        emailVerifiedAt: new Date(),
+      });
+      const tokenC = generateRandomToken(32);
+      await Session.create({
+        userId: docC._id,
+        tokenHash: hashToken(tokenC),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+
+      await CommitteeMembership.create({
+        userId: docC._id,
+        committeeId: committeeA.id,
+        role: "COMMITTEE_MEMBER",
+        status: "ACTIVE",
+      });
+
+      const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${tokenC}`,
+        },
+        body: JSON.stringify({
+          description: "Unauthorized attempt by Member",
+        }),
+      });
+
+      assert.equal(res.status, 403);
+    });
+
+    it("attempts to modify createdBy, slug or status in settings PATCH are ignored", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+        body: JSON.stringify({
+          description: "Safe description update",
+          createdBy: "650000000000000000000777", // Should be ignored
+          slug: "tampered-slug",                  // Should be ignored
+          status: "SUSPENDED",                     // Should be ignored
+        }),
+      });
+
+      assert.equal(res.status, 200);
+
+      const commDoc = await Committee.findById(committeeA.id);
+      assert.equal(commDoc?.slug, committeeA.slug, "Slug must remain unchanged");
+      assert.equal(commDoc?.createdBy.toString(), userA.id, "Owner must remain unchanged");
+      assert.equal(commDoc?.status, "ACTIVE", "Status must remain unchanged");
+    });
+  });
+
+  after(async () => {
+    try {
+      if (mongoose.connection.readyState === 0) {
+        await mongoose.connect(MONGODB_URI);
+      }
+      await Committee.deleteMany({ name: { $regex: /^(Test|Isolated|Audit|Collision)/i } });
+      await CommitteeMembership.deleteMany({});
+      await AuditLog.deleteMany({});
+      const testUsers = await User.find({ email: { $regex: /^workspace\.test/i } }, { _id: 1 });
+      const userIds = testUsers.map((u) => u._id);
+      await Session.deleteMany({ userId: { $in: userIds } });
+      await User.deleteMany({ email: { $regex: /^workspace\.test/i } });
+    } catch {
+      // Ignored during teardown
+    } finally {
+      await mongoose.disconnect().catch(() => {});
+    }
+  });
 });
