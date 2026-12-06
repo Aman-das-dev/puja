@@ -279,4 +279,60 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
   // --------------------------------------------------------------------------
   // Requirement 4: Filters
   // --------------------------------------------------------------------------
+  it("4. Date and event filters behave correctly on analytics", async () => {
+    // Filter by a future date range where no records exist
+    const futureDate = "2099-01-01";
+    const res = await testFetch(
+      `${BASE_URL}/api/workspaces/${committeeA.slug}/analytics?startDate=${futureDate}`,
+      {
+        headers: {
+          Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+        },
+      }
+    );
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.data.finances.verifiedDonationsPaise, 0);
+    assert.equal(json.data.finances.approvedExpensesPaise, 0);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 5: CSV Formula Injection Protection
+  // --------------------------------------------------------------------------
+  it("5. CSV export safely escapes spreadsheet formula injection (CWE-1236)", async () => {
+    // Create a donation with a formula injection trigger as donor name
+    await Donation.create({
+      committeeId: committeeA.id,
+      amountPaise: 10000,
+      currency: "INR",
+      status: "VERIFIED",
+      paymentMethod: "CASH",
+      purpose: "Test Injection",
+      donorName: "=cmd|' /C calc'!A0",
+      recordedBy: commAdminA.id,
+      verifiedBy: commAdminA.id,
+      verifiedAt: new Date(),
+    });
+
+    const res = await testFetch(
+      `${BASE_URL}/api/workspaces/${committeeA.slug}/reports/export?type=finance`,
+      {
+        headers: {
+          Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+        },
+      }
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type")?.includes("text/csv"), true);
+    const csv = await res.text();
+
+    // Verify formula trigger is escaped with single quote
+    assert.match(csv, /"'=cmd/);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 6 & 7: Platform Administration RBAC
+  // --------------------------------------------------------------------------
 });
