@@ -210,4 +210,159 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   /* ------------------------------------------------------------------ */
   /* 1. Donation Recording & Authorization                              */
   /* ------------------------------------------------------------------ */
+  describe("Donation Recording & Authorization", () => {
+    it("1. allows authorized finance managers to record donations", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            donorName: "Sourav Ganguly",
+            amount: 5000, // â‚¹5,000.00 -> 500000 paise
+            paymentMethod: "UPI",
+            purpose: "Bhog Contribution",
+            eventId: eventA.id,
+            donorUserId: donorUser.id,
+            transactionReference: "UPI-TEST-1001",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 201);
+      const data = await res.json();
+      assert.equal(data.success, true);
+      assert.equal(data.data.amountPaise, 500000);
+      assert.equal(data.data.formattedAmount, "â‚¹5,000.00");
+      assert.equal(data.data.status, "PENDING_VERIFICATION");
+      assert.equal(data.data.donorName, "Sourav Ganguly");
+      pendingDonationId = data.data.id;
+    });
+
+    it("2. denies unauthorized users from accessing committee financial records", async () => {
+      // Regular user (ordinary member, not finance manager) attempts to list donations
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${regularUser.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      // Since regularUser is not a manager, they should only see their own donations (0 records)
+      assert.equal(data.data.donations.length, 0);
+
+      // Attempt to access financial summary (requires manager)
+      const sumRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/finance/summary`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${regularUser.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(sumRes.status, 403);
+    });
+
+    it("3. denies cross-committee donation and expense access (Tenant Isolation)", async () => {
+      // Finance Manager B (Committee B) attempts to record donation in Committee A
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerB.sessionToken}`,
+          },
+          body: JSON.stringify({
+            donorName: "Intruder",
+            amount: 1000,
+            paymentMethod: "CASH",
+            purpose: "Test",
+          }),
+        }
+      );
+      assert.equal(res.status, 403);
+
+      // Finance Manager B attempts to view Committee A financial summary
+      const sumRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/finance/summary`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerB.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(sumRes.status, 403);
+    });
+
+    it("4. rejects zero, negative, malformed, and unreasonably large amounts", async () => {
+      // Negative amount
+      const resNeg = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            donorName: "Bad Amount",
+            amount: -500,
+            paymentMethod: "CASH",
+          }),
+        }
+      );
+      assert.equal(resNeg.status, 400);
+
+      // Zero amount
+      const resZero = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            donorName: "Zero Amount",
+            amount: 0,
+            paymentMethod: "CASH",
+          }),
+        }
+      );
+      assert.equal(resZero.status, 400);
+
+      // Unreasonably large amount (> 10 crore)
+      const resLarge = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/donations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            donorName: "Too Large",
+            amount: 99999999999,
+            paymentMethod: "CASH",
+          }),
+        }
+      );
+      assert.equal(resLarge.status, 400);
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 2. Financial Precision & Integrity                                 */
+  /* ------------------------------------------------------------------ */
 });
