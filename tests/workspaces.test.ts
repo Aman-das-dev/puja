@@ -471,4 +471,55 @@ describe("Phase 3: Multi-Committee Workspaces & Tenant Isolation", () => {
   // -------------------------------------------------------------
   // 4. Strict Tenant Isolation
   // -------------------------------------------------------------
+  describe("Strict Tenant Data Isolation", () => {
+    it("User B cannot access Committee A workspace overview by slug (403)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}`, {
+        headers: {
+          Cookie: `pujasphere_session=${userB.sessionToken}`,
+        },
+      });
+      assert.equal(res.status, 403);
+    });
+
+    it("User A cannot access Committee B workspace overview by slug (403)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeB.slug}`, {
+        headers: {
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+      });
+      assert.equal(res.status, 403);
+    });
+
+    it("User B cannot update Committee A settings (403)", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${userB.sessionToken}`,
+        },
+        body: JSON.stringify({
+          description: "Malicious update attempt by User B",
+        }),
+      });
+
+      assert.equal(res.status, 403);
+
+      // Verify Committee A description was NOT altered
+      const commDoc = await Committee.findById(committeeA.id);
+      assert.notEqual(commDoc?.description, "Malicious update attempt by User B");
+    });
+
+    it("Accessing non-existent committee slug returns 404", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces/non-existent-committee-slug`, {
+        headers: {
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+      });
+      assert.equal(res.status, 404);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 5. Workspace Settings Management
+  // -------------------------------------------------------------
 });
