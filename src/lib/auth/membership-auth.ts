@@ -326,3 +326,30 @@ export async function listCommitteeApplications(
  * Lists the official committee member roster.
  * Restricted to authorized committee administrators.
  */
+export async function listCommitteeMembers(
+  adminUser: SafeUser,
+  slugOrId: string
+): Promise<SafeMembership[]> {
+  const { committee } = await requireCommitteeAdmin(slugOrId);
+
+  await connectToDatabase();
+
+  const memberships = await Membership.find({
+    committeeId: committee._id,
+  }).sort({ membershipNumber: 1 });
+
+  if (!memberships.length) return [];
+
+  const userIds = memberships.map((m) => m.userId);
+  const users = await User.find({ _id: { $in: userIds } });
+  const userMap = new Map<string, IUser>();
+  users.forEach((u) => userMap.set(u._id.toString(), u));
+
+  return memberships.map((m) =>
+    toSafeMembership(m, committee, userMap.get(m.userId.toString()))
+  );
+}
+
+/**
+ * Returns all active memberships belonging to the current user.
+ */
