@@ -577,4 +577,77 @@ describe("Phase 4: Membership Management & Digital ID Cards", () => {
   // -------------------------------------------------------------
   // 3. Member Roster & Personal Dashboard
   // -------------------------------------------------------------
+  describe("Member Roster & Dashboard", () => {
+    it("Committee A admin sees approved member in committee roster", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/members`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      const member = body.data.members.find(
+        (m: { id: string }) => m.id === approvedMembershipId
+      );
+      assert.ok(member);
+      assert.equal(member.membershipNumber, approvedMembershipNumber);
+      assert.equal(member.userName, "Siddhartha Sen");
+    });
+
+    it("Committee B admin does not see Committee A members in roster (tenant isolation)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeB.slug}/members`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminB.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      const ids = body.data.members.map((m: { id: string }) => m.id);
+      assert.ok(!ids.includes(approvedMembershipId), "Committee B must not include Committee A member");
+    });
+
+    it("User sees their own membership pass in personal dashboard", async () => {
+      const res = await testFetch(`${BASE_URL}/api/memberships`, {
+        headers: {
+          Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      const pass = body.data.memberships.find(
+        (m: { id: string }) => m.id === approvedMembershipId
+      );
+      assert.ok(pass);
+      assert.equal(pass.membershipNumber, approvedMembershipNumber);
+      assert.equal(pass.committeeName, committeeA.name);
+    });
+
+    it("User does not see other users' memberships", async () => {
+      const res = await testFetch(`${BASE_URL}/api/memberships`, {
+        headers: {
+          Cookie: `pujasphere_session=${adminB.sessionToken}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      const ids = body.data.memberships.map((m: { id: string }) => m.id);
+      assert.ok(!ids.includes(approvedMembershipId), "User B must not see Applicant's membership pass");
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 4. Sequential Membership Numbering Under Concurrency
+  // -------------------------------------------------------------
 });
