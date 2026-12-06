@@ -328,4 +328,26 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey E: Reusing Expired or Revoked Session
   // -------------------------------------------------------------
+  describe("Journey E: Expired Session Invalidation", () => {
+    it("Expired session token is rejected server-side", async () => {
+      const expiredRawToken = generateRandomToken(32);
+      await Session.create({
+        userId: committeeUserId,
+        tokenHash: hashToken(expiredRawToken),
+        expiresAt: new Date(Date.now() - 1000 * 60 * 60), // 1 hour ago
+      });
+
+      const res = await testFetch(`${BASE_URL}/api/auth/me`, {
+        headers: {
+          Cookie: `pujasphere_session=${expiredRawToken}`,
+        },
+      });
+
+      assert.equal(res.status, 401);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey F: Password Reset Workflow
+  // -------------------------------------------------------------
 });
