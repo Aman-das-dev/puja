@@ -490,3 +490,164 @@ export interface SafeShiftAttendance {
 /* ================================================================== */
 
 /** Payment methods supported for offline/recorded donations and expenses. */
+export type PaymentMethod =
+  | "CASH"
+  | "UPI"
+  | "BANK_TRANSFER"
+  | "CHEQUE"
+  | "OTHER_OFFLINE"
+  | "RAZORPAY_ONLINE";
+
+/** Lifecycle status for committee donations. */
+export type DonationStatus =
+  | "PENDING_VERIFICATION"
+  | "VERIFIED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "REFUNDED";
+
+/** Categories for festival and committee expenses. */
+export type ExpenseCategory =
+  | "DECORATION"
+  | "PRASAD_AND_FOOD"
+  | "VENUE"
+  | "SOUND_AND_LIGHTING"
+  | "LOGISTICS"
+  | "UTILITIES"
+  | "CLEANING"
+  | "SECURITY"
+  | "CULTURAL_PROGRAM"
+  | "OTHER";
+
+/** Approval status for recorded committee expenses. */
+export type ExpenseStatus =
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "CORRECTED";
+
+/** Safe Donation representation for API responses. */
+export interface SafeDonation {
+  id: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  eventId?: string;
+  eventTitle?: string;
+  donorUserId?: string;
+  donorName: string;
+  donorEmail?: string;
+  donorPhone?: string;
+  isAnonymous: boolean;
+  amountPaise: number;
+  formattedAmount: string;
+  currency: string;
+  paymentMethod: PaymentMethod;
+  purpose: string;
+  donationDate: string;
+  recordedBy: string;
+  recordedByName?: string;
+  status: DonationStatus;
+  verifiedBy?: string;
+  verifiedByName?: string;
+  verifiedAt?: string | null;
+  receiptNumber?: string | null;
+  transactionReference?: string | null;
+  internalNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Safe Expense representation for API responses. */
+export interface SafeExpense {
+  id: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  eventId?: string;
+  eventTitle?: string;
+  expenseReference: string;
+  category: ExpenseCategory;
+  description: string;
+  amountPaise: number;
+  formattedAmount: string;
+  currency: string;
+  paymentMethod: PaymentMethod;
+  expenseDate: string;
+  recordedBy: string;
+  recordedByName?: string;
+  status: ExpenseStatus;
+  approvedBy?: string;
+  approvedByName?: string;
+  approvedAt?: string | null;
+  documentReference?: string | null;
+  internalNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Digital Receipt model for verified donations. */
+export interface SafeReceipt {
+  id: string;
+  receiptNumber: string;
+  committeeId: string;
+  committeeName: string;
+  committeeAddress?: string;
+  committeeContactEmail?: string;
+  committeeContactPhone?: string;
+  donationId: string;
+  issueDate: string;
+  donorName: string;
+  amountPaise: number;
+  formattedAmount: string;
+  currency: string;
+  paymentMethod: PaymentMethod;
+  purpose: string;
+  eventName?: string;
+  status: "ISSUED" | "CANCELLED";
+  taxDeductible: boolean;
+  taxExemptionNote?: string;
+}
+
+/** Committee Financial Summary with explicit precision and calculation policies. */
+export interface FinanceSummary {
+  currency: string;
+  totalVerifiedDonationsPaise: number;
+  totalVerifiedDonationsFormatted: string;
+  pendingDonationsPaise: number;
+  pendingDonationsFormatted: string;
+  totalApprovedExpensesPaise: number;
+  totalApprovedExpensesFormatted: string;
+  pendingExpensesPaise: number;
+  pendingExpensesFormatted: string;
+  netVerifiedBalancePaise: number;
+  netVerifiedBalanceFormatted: string;
+  donationCount: number;
+  expenseCount: number;
+  collectionsByPaymentMethod: {
+    method: PaymentMethod;
+    amountPaise: number;
+    count: number;
+    formattedAmount: string;
+  }[];
+  donationsByEvent: {
+    eventId?: string;
+    eventTitle: string;
+    amountPaise: number;
+    count: number;
+    formattedAmount: string;
+  }[];
+  expensesByCategory: {
+    category: ExpenseCategory;
+    amountPaise: number;
+    count: number;
+    formattedAmount: string;
+  }[];
+  calculationDisclaimer: string;
+}
+
+/* ================================================================== */
+/* Phase 8: Online Donations & Razorpay Integration Types             */
+/* ================================================================== */
+
+/** Payment status lifecycle across gateway and webhook reconciliation. */
