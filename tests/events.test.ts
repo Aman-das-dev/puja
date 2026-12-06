@@ -548,4 +548,193 @@ describe("Phase 5: Puja & Event Management System", () => {
     });
   });
 
+  describe("5. Validation & Edge Cases", () => {
+    it("rejects invalid dates when end date is earlier than start date", async () => {
+      const now = new Date();
+      const start = new Date(now.getTime() + 86400000).toISOString();
+      const endEarlier = new Date(now.getTime() + 40000000).toISOString();
+
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Invalid Date Range Event",
+            description: "Test event with end date before start date.",
+            eventType: "WORKSHOP",
+            festivalType: "DURGA_PUJA",
+            startDate: start,
+            endDate: endEarlier,
+            venueName: "Hall",
+            venueAddress: "Address",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 400);
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.ok(json.errors?.endDate);
+    });
+
+    it("rejects invalid request payloads with missing required fields", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            // Missing title, description, venue
+            eventType: "WORKSHOP",
+            festivalType: "DURGA_PUJA",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 400);
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.ok(json.errors?.title);
+      assert.ok(json.errors?.venueName);
+    });
+
+    it("requires customFestivalName when festivalType is CUSTOM or OTHER", async () => {
+      const now = new Date();
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            title: "P5-Custom Festival Without Custom Name",
+            description: "Testing custom festival validation requirement.",
+            eventType: "FESTIVAL",
+            festivalType: "CUSTOM",
+            startDate: new Date(now.getTime() + 86400000).toISOString(),
+            endDate: new Date(now.getTime() + 90000000).toISOString(),
+            venueName: "Ground",
+            venueAddress: "Address",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 400);
+      const json = await res.json();
+      assert.equal(json.success, false);
+      assert.ok(json.errors?.customFestivalName);
+    });
+
+    it("handles duplicate titles safely with unique slugs", async () => {
+      const now = new Date();
+      const payload = {
+        title: "P5-Annual Jagannath Rath Yatra",
+        description: "Grand chariot procession with kirtan and prasadam distribution.",
+        eventType: "PROCESSION",
+        festivalType: "JAGANNATH_RATH_YATRA",
+        startDate: new Date(now.getTime() + 150000000).toISOString(),
+        endDate: new Date(now.getTime() + 155000000).toISOString(),
+        venueName: "Rath Road",
+        venueAddress: "Grand Avenue",
+        status: "PUBLISHED",
+      };
+
+      const res1 = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      assert.equal(res1.status, 201);
+      const json1 = await res1.json();
+
+      const res2 = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+      assert.equal(res2.status, 201);
+      const json2 = await res2.json();
+
+      assert.notEqual(json1.data.event.slug, json2.data.event.slug);
+      assert.ok(json2.data.event.slug.startsWith(json1.data.event.slug));
+    });
+
+    it("supports pagination and filtering on the committee event list", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events?status=PUBLISHED&limit=2&page=1`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.equal(json.success, true);
+      assert.ok(Array.isArray(json.data.events));
+      assert.ok(json.data.events.length <= 2);
+      assert.ok(json.data.total >= 1);
+      assert.equal(json.data.page, 1);
+      assert.equal(json.data.limit, 2);
+      // All returned events should have status PUBLISHED
+      for (const ev of json.data.events) {
+        assert.equal(ev.status, "PUBLISHED");
+      }
+    });
+
+    it("allows permanent deletion for draft events with EVENT_DELETED audit log", async () => {
+      // Find the draft event id
+      const draftEvent = await Event.findOne({ slug: draftEventSlug });
+      assert.ok(draftEvent);
+
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events/${draftEvent._id}?permanent=true`,
+        {
+          method: "DELETE",
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.equal(json.success, true);
+      assert.ok(json.message.includes("deleted permanently"));
+
+      // Verify deletion from database
+      const check = await Event.findById(draftEvent._id);
+      assert.equal(check, null);
+
+      // Verify AuditLog for deletion
+      const audit = await AuditLog.findOne({
+        action: "EVENT_DELETED",
+        committeeId: new mongoose.Types.ObjectId(committeeA.id),
+        "metadata.eventId": draftEvent._id.toString(),
+      });
+      assert.ok(audit, "Expected EVENT_DELETED audit record");
+    });
+  });
 });
