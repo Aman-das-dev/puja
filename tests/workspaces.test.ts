@@ -133,4 +133,32 @@ describe("Phase 3: Multi-Committee Workspaces & Tenant Isolation", () => {
   // -------------------------------------------------------------
   // 1. Slug Generator Unit Tests
   // -------------------------------------------------------------
+  describe("Slug Utility & Collision Handling", () => {
+    it("converts names to clean URL-safe slugs", () => {
+      assert.equal(slugify("Cuttack Durga Puja 2026"), "cuttack-durga-puja-2026");
+      assert.equal(slugify("Bhubaneswar & Puri Rath Yatra!"), "bhubaneswar-puri-rath-yatra");
+    });
+
+    it("handles collisions safely by appending unique numeric or alphanumeric suffix", async () => {
+      const slug1 = await generateUniqueCommitteeSlug("Collision Test Committee");
+      // Persist temporary committee with slug1
+      await Committee.create({
+        name: "Collision Test Committee",
+        slug: slug1,
+        festivalTypes: ["DURGA_PUJA"],
+        city: "Cuttack",
+        state: "Odisha",
+        country: "India",
+        createdBy: userA.id,
+      });
+
+      const slug2 = await generateUniqueCommitteeSlug("Collision Test Committee");
+      assert.notEqual(slug1, slug2);
+      assert.ok(slug2.startsWith(slug1));
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 2. Workspace Creation Workflow
+  // -------------------------------------------------------------
 });
