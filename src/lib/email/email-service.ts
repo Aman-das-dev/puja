@@ -108,7 +108,7 @@ export async function sendVerificationEmail(
       return { success: true, messageId: info.messageId, mode: "smtp" };
     } catch (err) {
       const sanitized = (err as Error).message.replace(/pass(word)?\s*[:=]\s*\S+/gi, "password=[REDACTED]");
-      console.error(`âŒ [PujaSphere Email] Verification email SMTP failure for ${to}: ${sanitized}`);
+      console.error(`❌ [PujaSphere Email] Verification email SMTP failure for ${to}: ${sanitized}`);
       return { success: false, mode: "failed", error: sanitized };
     }
   }
@@ -116,7 +116,7 @@ export async function sendVerificationEmail(
   // Development Fallback: Only permitted in development / test environments
   if (env.NODE_ENV !== "production") {
     console.log(
-      `\nðŸ“§ [DEV EMAIL] Verification Link for ${to}:\nðŸ”— ${verifyUrl}\n`
+      `\n📧 [DEV EMAIL] Verification Link for ${to}:\n🔗 ${verifyUrl}\n`
     );
     devEmailOutbox.push({
       to,
@@ -128,7 +128,7 @@ export async function sendVerificationEmail(
     return { success: true, previewUrl: verifyUrl, mode: "simulated" };
   }
 
-  console.warn(`âš ï¸ [PujaSphere Email] Failed to send verification email to ${to}: SMTP is not configured in production.`);
+  console.warn(`⚠️ [PujaSphere Email] Failed to send verification email to ${to}: SMTP is not configured in production.`);
   return { success: false, mode: "unconfigured", error: "SMTP is not configured in production environment." };
 }
 
@@ -168,7 +168,7 @@ export async function sendPasswordResetEmail(
               <div style="text-align: center; margin: 32px 0;">
                 <a href="${resetUrl}" style="background-color: #9b2547; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Reset Password</a>
               </div>
-              <p style="color: #71411c; font-size: 13px; line-height: 1.5;">This link will expire in ${env.PASSWORD_RESET_TOKEN_TTL_MINUTES} minutes. If you did not request a password reset, you can safely ignore this emailâ€”your password remains secure.</p>
+              <p style="color: #71411c; font-size: 13px; line-height: 1.5;">This link will expire in ${env.PASSWORD_RESET_TOKEN_TTL_MINUTES} minutes. If you did not request a password reset, you can safely ignore this email—your password remains secure.</p>
               <hr style="border: 0; border-top: 1px solid #f6e7b0; margin: 24px 0;" />
               <p style="color: #999999; font-size: 12px; word-break: break-all;">Link:<br/><a href="${resetUrl}" style="color: #9b2547;">${resetUrl}</a></p>
             </td>
@@ -194,7 +194,7 @@ export async function sendPasswordResetEmail(
       return { success: true, messageId: info.messageId, mode: "smtp" };
     } catch (err) {
       const sanitized = (err as Error).message.replace(/pass(word)?\s*[:=]\s*\S+/gi, "password=[REDACTED]");
-      console.error(`âŒ [PujaSphere Email] Password reset email SMTP failure for ${to}: ${sanitized}`);
+      console.error(`❌ [PujaSphere Email] Password reset email SMTP failure for ${to}: ${sanitized}`);
       return { success: false, mode: "failed", error: sanitized };
     }
   }
@@ -202,7 +202,7 @@ export async function sendPasswordResetEmail(
   // Development Fallback: Only permitted in development / test environments
   if (env.NODE_ENV !== "production") {
     console.log(
-      `\nðŸ“§ [DEV EMAIL] Password Reset Link for ${to}:\nðŸ”— ${resetUrl}\n`
+      `\n📧 [DEV EMAIL] Password Reset Link for ${to}:\n🔗 ${resetUrl}\n`
     );
     devEmailOutbox.push({
       to,
@@ -214,7 +214,7 @@ export async function sendPasswordResetEmail(
     return { success: true, previewUrl: resetUrl, mode: "simulated" };
   }
 
-  console.warn(`âš ï¸ [PujaSphere Email] Failed to send password reset email to ${to}: SMTP is not configured in production.`);
+  console.warn(`⚠️ [PujaSphere Email] Failed to send password reset email to ${to}: SMTP is not configured in production.`);
   return { success: false, mode: "unconfigured", error: "SMTP is not configured in production environment." };
 }
 
@@ -243,7 +243,7 @@ export async function sendApplicationSubmittedEmail(
   }
 
   if (env.NODE_ENV !== "production") {
-    console.log(`\nðŸ“§ [DEV EMAIL] Application Submitted for ${to} (${committeeName}: ${applicationNumber})`);
+    console.log(`\n📧 [DEV EMAIL] Application Submitted for ${to} (${committeeName}: ${applicationNumber})`);
     return { success: true, mode: "simulated" };
   }
 
@@ -275,7 +275,7 @@ export async function sendApplicationApprovedEmail(
   }
 
   if (env.NODE_ENV !== "production") {
-    console.log(`\nðŸ“§ [DEV EMAIL] Application Approved for ${to} (${committeeName}: ${membershipNumber})`);
+    console.log(`\n📧 [DEV EMAIL] Application Approved for ${to} (${committeeName}: ${membershipNumber})`);
     return { success: true, mode: "simulated" };
   }
 
@@ -307,7 +307,7 @@ export async function sendApplicationRejectedEmail(
   }
 
   if (env.NODE_ENV !== "production") {
-    console.log(`\nðŸ“§ [DEV EMAIL] Application Rejected for ${to} (${committeeName})`);
+    console.log(`\n📧 [DEV EMAIL] Application Rejected for ${to} (${committeeName})`);
     return { success: true, mode: "simulated" };
   }
 
@@ -338,7 +338,7 @@ export async function sendVolunteerApplicationApprovedEmail(
   }
 
   if (env.NODE_ENV !== "production") {
-    console.log(`\nðŸ“§ [DEV EMAIL] Volunteer Application Approved for ${to} (${committeeName})`);
+    console.log(`\n📧 [DEV EMAIL] Volunteer Application Approved for ${to} (${committeeName})`);
     return { success: true, mode: "simulated" };
   }
 
@@ -370,7 +370,7 @@ export async function sendVolunteerApplicationRejectedEmail(
   }
 
   if (env.NODE_ENV !== "production") {
-    console.log(`\nðŸ“§ [DEV EMAIL] Volunteer Application Rejected for ${to} (${committeeName})`);
+    console.log(`\n📧 [DEV EMAIL] Volunteer Application Rejected for ${to} (${committeeName})`);
     return { success: true, mode: "simulated" };
   }
 
@@ -404,7 +404,7 @@ export async function sendShiftAssignedEmail(
   }
 
   if (env.NODE_ENV !== "production") {
-    console.log(`\nðŸ“§ [DEV EMAIL] Shift Assigned to ${to} (${shiftTitle} @ ${venue})`);
+    console.log(`\n📧 [DEV EMAIL] Shift Assigned to ${to} (${shiftTitle} @ ${venue})`);
     return { success: true, mode: "simulated" };
   }
 
@@ -414,3 +414,32 @@ export async function sendShiftAssignedEmail(
 /**
  * Sends a notification email when a shift is cancelled.
  */
+export async function sendShiftCancelledEmail(
+  to: string,
+  name: string,
+  committeeName: string,
+  shiftTitle: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const subject = `Shift Update: ${shiftTitle} has been Cancelled`;
+  const text = `Hello ${name},\n\nThe scheduled shift "${shiftTitle}" for ${committeeName} has been cancelled by the committee coordinator.\n\nThank you for your understanding.`;
+  const transporter = getTransporter();
+
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to,
+      subject,
+      text,
+    });
+    return { success: true, messageId: info.messageId, mode: "smtp" };
+  }
+
+  if (env.NODE_ENV !== "production") {
+    console.log(`\n📧 [DEV EMAIL] Shift Cancelled for ${to} (${shiftTitle})`);
+    return { success: true, mode: "simulated" };
+  }
+
+  return { success: true, mode: "unconfigured" };
+}
+
