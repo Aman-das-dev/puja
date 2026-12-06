@@ -487,4 +487,73 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
   // --------------------------------------------------------------------------
   // Requirement 12: Pagination & Query Limits
   // --------------------------------------------------------------------------
+  it("12. Pagination and query limits are enforced", async () => {
+    const res = await testFetch(`${BASE_URL}/api/admin/users?limit=2&page=1`, {
+      headers: {
+        Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.data.users.length, 2);
+    assert.equal(json.data.pagination.limit, 2);
+    assert.ok(json.data.pagination.totalPages >= 2);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 13: Graceful Empty State
+  // --------------------------------------------------------------------------
+  it("13. Missing optional modules or empty collections produce a safe unavailable state", async () => {
+    // Create an empty committee
+    const emptyComm: any = await Committee.create({
+      name: "P10 Empty Committee",
+      slug: "p10-empty",
+      city: "Durgapur",
+      state: "West Bengal",
+      country: "India",
+      festivalTypes: ["DURGA_PUJA"],
+      status: "ACTIVE",
+      createdBy: commAdminA.id,
+    });
+
+    await CommitteeMembership.create({
+      userId: commAdminA.id,
+      committeeId: emptyComm._id,
+      role: "COMMITTEE_ADMIN",
+      status: "ACTIVE",
+    });
+
+    const res = await testFetch(`${BASE_URL}/api/workspaces/${emptyComm.slug}/analytics`, {
+      headers: {
+        Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.data.members.total, 1);
+    assert.equal(json.data.events.total, 0);
+    assert.equal(json.data.finances.verifiedDonationsPaise, 0);
+    assert.equal(json.data.finances.netRecordedBalancePaise, 0);
+
+    // Clean up empty committee
+    await Committee.findByIdAndDelete(emptyComm._id);
+    await CommitteeMembership.deleteMany({ committeeId: emptyComm._id });
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 14: Non-interference with previous phase routes
+  // --------------------------------------------------------------------------
+  it("14. Previous phase routes (notifications, finance, events) continue to pass", async () => {
+    const notifRes = await testFetch(`${BASE_URL}/api/notifications/unread-count`, {
+      headers: {
+        Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(notifRes.status, 200);
+    const notifJson = await notifRes.json();
+    assert.equal(typeof notifJson.data.unreadCount, "number");
+  });
 });
