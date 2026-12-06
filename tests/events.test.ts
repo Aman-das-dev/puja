@@ -1,0 +1,211 @@
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert/strict";
+import mongoose from "mongoose";
+import { User } from "../src/models/User.ts";
+import { Session } from "../src/models/Session.ts";
+import { Committee } from "../src/models/Committee.ts";
+import { CommitteeMembership } from "../src/models/CommitteeMembership.ts";
+import { Event } from "../src/models/Event.ts";
+import { AuditLog } from "../src/models/AuditLog.ts";
+import { hashToken, generateRandomToken } from "../src/lib/auth/tokens.ts";
+import { hashPassword } from "../src/lib/auth/password.ts";
+
+const BASE_URL = process.env.APP_URL || "http://localhost:3000";
+const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/pujasphere";
+
+let ipCounter = 800;
+function testFetch(url: string, options: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(options.headers || {});
+  if (!headers.has("x-forwarded-for")) {
+    headers.set("x-forwarded-for", `10.80.0.${ipCounter++}`);
+  }
+  return fetch(url, { ...options, headers });
+}
+
+describe("Phase 5: Puja & Event Management System", () => {
+  let adminA: { id: string; sessionToken: string; email: string };
+  let adminB: { id: string; sessionToken: string; email: string };
+  let memberA: { id: string; sessionToken: string; email: string };
+  let nonMember: { id: string; sessionToken: string; email: string };
+
+  let committeeA: { id: string; slug: string; name: string };
+  let committeeB: { id: string; slug: string; name: string };
+
+  let createdEventId: string = "";
+  let createdEventSlug: string = "";
+  let privateEventSlug: string = "";
+  let draftEventSlug: string = "";
+
+  before(async () => {
+    if (mongoose.connection.readyState === 0) {
+      await mongoose.connect(MONGODB_URI);
+    }
+
+    // Clean up previous test artifacts
+    await Event.deleteMany({ title: { $regex: /^P5-/i } });
+    await Committee.deleteMany({ name: { $regex: /^P5-/i } });
+    await CommitteeMembership.deleteMany({
+      committeeId: { $in: await Committee.find({ name: { $regex: /^P5-/i } }).distinct("_id") },
+    });
+    await User.deleteMany({ email: { $regex: /^p5\.test/i } });
+
+    const passwordHash = await hashPassword("StrongPassword123!");
+
+    // 1. Create Admin User A
+    const docAdminA = await User.create({
+      name: "Admin Alpha",
+      email: "p5.test.admina@example.com",
+      normalizedEmail: "p5.test.admina@example.com",
+      passwordHash,
+      globalRole: "USER",
+      registrationCategory: "COMMITTEE_MEMBER",
+      accountStatus: "ACTIVE",
+      emailVerifiedAt: new Date(),
+    });
+    const tokenAdminA = generateRandomToken(32);
+    await Session.create({
+      userId: docAdminA._id,
+      tokenHash: hashToken(tokenAdminA),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    adminA = { id: docAdminA._id.toString(), sessionToken: tokenAdminA, email: docAdminA.email };
+
+    // 2. Create Admin User B (Other committee)
+    const docAdminB = await User.create({
+      name: "Admin Beta",
+      email: "p5.test.adminb@example.com",
+      normalizedEmail: "p5.test.adminb@example.com",
+      passwordHash,
+      globalRole: "USER",
+      registrationCategory: "COMMITTEE_MEMBER",
+      accountStatus: "ACTIVE",
+      emailVerifiedAt: new Date(),
+    });
+    const tokenAdminB = generateRandomToken(32);
+    await Session.create({
+      userId: docAdminB._id,
+      tokenHash: hashToken(tokenAdminB),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    adminB = { id: docAdminB._id.toString(), sessionToken: tokenAdminB, email: docAdminB.email };
+
+    // 3. Create Member A (regular member in Committee A)
+    const docMemberA = await User.create({
+      name: "Member Alpha",
+      email: "p5.test.membera@example.com",
+      normalizedEmail: "p5.test.membera@example.com",
+      passwordHash,
+      globalRole: "USER",
+      registrationCategory: "COMMITTEE_MEMBER",
+      accountStatus: "ACTIVE",
+      emailVerifiedAt: new Date(),
+    });
+    const tokenMemberA = generateRandomToken(32);
+    await Session.create({
+      userId: docMemberA._id,
+      tokenHash: hashToken(tokenMemberA),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    memberA = { id: docMemberA._id.toString(), sessionToken: tokenMemberA, email: docMemberA.email };
+
+    // 4. Create Non-Member User
+    const docNonMember = await User.create({
+      name: "Ordinary Devotee",
+      email: "p5.test.nonmember@example.com",
+      normalizedEmail: "p5.test.nonmember@example.com",
+      passwordHash,
+      globalRole: "USER",
+      registrationCategory: "DONOR",
+      accountStatus: "ACTIVE",
+      emailVerifiedAt: new Date(),
+    });
+    const tokenNonMember = generateRandomToken(32);
+    await Session.create({
+      userId: docNonMember._id,
+      tokenHash: hashToken(tokenNonMember),
+      expiresAt: new Date(Date.now() + 86400000),
+    });
+    nonMember = { id: docNonMember._id.toString(), sessionToken: tokenNonMember, email: docNonMember.email };
+
+    // 5. Create Committee A
+    const cA = await Committee.create({
+      name: "P5-Alpha Durga Puja Samiti",
+      slug: "p5-alpha-durga-puja",
+      festivalTypes: ["DURGA_PUJA"],
+      city: "Kolkata",
+      state: "West Bengal",
+      country: "India",
+      createdBy: docAdminA._id,
+      status: "ACTIVE",
+    });
+    committeeA = { id: cA._id.toString(), slug: cA.slug, name: cA.name };
+
+    // 6. Create Committee B
+    const cB = await Committee.create({
+      name: "P5-Beta Kali Puja Association",
+      slug: "p5-beta-kali-puja",
+      festivalTypes: ["KALI_PUJA"],
+      city: "Howrah",
+      state: "West Bengal",
+      country: "India",
+      createdBy: docAdminB._id,
+      status: "ACTIVE",
+    });
+    committeeB = { id: cB._id.toString(), slug: cB.slug, name: cB.name };
+
+    // 7. Assign Memberships
+    await CommitteeMembership.create({
+      userId: docAdminA._id,
+      committeeId: cA._id,
+      role: "COMMITTEE_ADMIN",
+      status: "ACTIVE",
+      joinedAt: new Date(),
+    });
+
+    await CommitteeMembership.create({
+      userId: docMemberA._id,
+      committeeId: cA._id,
+      role: "COMMITTEE_MEMBER",
+      status: "ACTIVE",
+      joinedAt: new Date(),
+    });
+
+    await CommitteeMembership.create({
+      userId: docAdminB._id,
+      committeeId: cB._id,
+      role: "COMMITTEE_ADMIN",
+      status: "ACTIVE",
+      joinedAt: new Date(),
+    });
+  });
+
+  after(async () => {
+    try {
+      await Event.deleteMany({ title: { $regex: /^P5-/i } });
+      await Committee.deleteMany({ name: { $regex: /^P5-/i } });
+      await CommitteeMembership.deleteMany({
+        userId: {
+          $in: [
+            new mongoose.Types.ObjectId(adminA.id),
+            new mongoose.Types.ObjectId(adminB.id),
+            new mongoose.Types.ObjectId(memberA.id),
+          ],
+        },
+      });
+      await Session.deleteMany({
+        userId: {
+          $in: [
+            new mongoose.Types.ObjectId(adminA.id),
+            new mongoose.Types.ObjectId(adminB.id),
+            new mongoose.Types.ObjectId(memberA.id),
+            new mongoose.Types.ObjectId(nonMember.id),
+          ],
+        },
+      });
+      await User.deleteMany({ email: { $regex: /^p5\.test/i } });
+    } finally {
+      await mongoose.disconnect().catch(() => {});
+    }
+  });
+
+});
