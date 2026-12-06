@@ -728,3 +728,70 @@ export interface RazorpayVerifyResult {
 /* ================================================================== */
 
 /** Notification categories. */
+export type NotificationCategory =
+  | "ACCOUNT"
+  | "MEMBERSHIP"
+  | "EVENT"
+  | "VOLUNTEER"
+  | "DONATION"
+  | "PAYMENT"
+  | "ANNOUNCEMENT"
+  | "SYSTEM";
+
+/** User Notification Preferences. */
+export interface SafeNotificationPreference {
+  id: string;
+  userId: string;
+  eventAnnouncements: boolean;
+  volunteerUpdates: boolean;
+  committeeAnnouncements: boolean;
+  emailNotifications: boolean;
+  updatedAt: string;
+}
+
+/** Sanitized Notification returned to client. */
+export interface SafeNotification {
+  id: string;
+  recipientUserId: string;
+  committeeId?: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  category: NotificationCategory;
+  title: string;
+  message: string;
+  read: boolean;
+  destinationPath?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+/** Announcement publication status. */
+export type AnnouncementStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED" | "CANCELLED";
+
+/** Announcement target audience. */
+export type AnnouncementAudience = "ALL_MEMBERS" | "VOLUNTEERS" | "PUBLIC";
+
+/** Sanitized Committee Announcement. */
+export interface SafeAnnouncement {
+  id: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  authorUserId: string;
+  authorName?: string;
+  title: string;
+  message: string;
+  status: AnnouncementStatus;
+  targetAudience: AnnouncementAudience;
+  publishedAt?: string | null;
+  expiresAt?: string | null;
+  destinationPath?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ================================================================== */
+/* Phase 10: Analytics, Reporting & Platform Administration Types     */
+/* ================================================================== */
+
+/** Committee analytics summary payload. */
