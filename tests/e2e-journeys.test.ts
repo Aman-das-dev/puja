@@ -508,4 +508,44 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Rate Limiting Enforcement
   // -------------------------------------------------------------
+  describe("Rate Limiting & Abuse Prevention", () => {
+    it("Enforces 429 Too Many Requests when endpoint is flooded from the same IP", async () => {
+      const sharedIp = "192.168.99.1";
+      const statusCodes: number[] = [];
+      let rateLimitedRes: Response | null = null;
+
+      // Send 7 rapid registration attempts on the exact same IP (limit is 5 per minute)
+      for (let i = 0; i < 7; i++) {
+        const res = await fetch(`${BASE_URL}/api/auth/register`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-forwarded-for": sharedIp,
+          },
+          body: JSON.stringify({
+            name: `Rate Limit User ${i}`,
+            email: `journey.ratelimit${i}@example.com`,
+            password: "ValidPassword123!",
+            confirmPassword: "ValidPassword123!",
+            registrationCategory: "DONOR",
+            termsAccepted: true,
+          }),
+        });
+        statusCodes.push(res.status);
+        if (res.status === 429) {
+          rateLimitedRes = res;
+        }
+      }
+
+      // At least one of the requests must be blocked with 429
+      assert.ok(statusCodes.includes(429), `Expected at least one 429 status, got: ${statusCodes.join(", ")}`);
+
+      assert.ok(rateLimitedRes);
+      assert.ok(rateLimitedRes.headers.get("retry-after"), "Must include Retry-After header");
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Validation Edge Cases
+  // -------------------------------------------------------------
 });
