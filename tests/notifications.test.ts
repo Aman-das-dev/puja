@@ -369,4 +369,94 @@ describe("Phase 9: Notifications & Communication Center", () => {
     assert.equal(isValidSafePath("/notifications"), true);
   });
 
+  it("8. Committee announcements respect tenant isolation", async () => {
+    // Admin A creates an announcement in Committee Alpha
+    const postResp = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}/announcements`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pujasphere_session=${adminA.sessionToken}`,
+      },
+      body: JSON.stringify({
+        title: "Pujas Starting Soon",
+        message: "Join us for the morning aarti tomorrow at 8 AM.",
+        audience: "ALL_MEMBERS",
+      }),
+    });
+
+    assert.equal(postResp.status, 201);
+    const postJson = await postResp.json();
+    assert.equal(postJson.success, true);
+
+    // Fetch Committee Beta announcements
+    const betaResp = await testFetch(`${BASE_URL}/api/workspaces/${committeeB.slug}/announcements`, {
+      headers: {
+        Cookie: `pujasphere_session=${adminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(betaResp.status, 200);
+    const betaJson = await betaResp.json();
+    const betaTitles = (Array.isArray(betaJson.data) ? betaJson.data : []).map((a: any) => a.title);
+    assert.ok(!betaTitles.includes("Pujas Starting Soon"), "Alpha announcement must not leak to Beta workspace");
+  });
+
+  it("9. Unauthorized users cannot publish announcements", async () => {
+    // User B (not an admin in Committee Alpha) attempts to publish an announcement in Committee Alpha
+    const postResp = await testFetch(`${BASE_URL}/api/workspaces/${committeeA.slug}/announcements`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pujasphere_session=${userB.sessionToken}`,
+      },
+      body: JSON.stringify({
+        title: "Unauthorized Announcement",
+        message: "This should be rejected",
+        audience: "ALL_MEMBERS",
+      }),
+    });
+
+    assert.equal(postResp.status, 403, "Non-admin must receive 403 Forbidden");
+  });
+
+  it("10. Notification preferences are enforced", async () => {
+    // User A disables volunteer updates
+    const updatePrefResp = await testFetch(`${BASE_URL}/api/notifications/preferences`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: `pujasphere_session=${userA.sessionToken}`,
+      },
+      body: JSON.stringify({
+        volunteerUpdates: false,
+      }),
+    });
+
+    assert.equal(updatePrefResp.status, 200);
+    const updateJson = await updatePrefResp.json();
+    assert.equal(updateJson.data.volunteerUpdates, false);
+
+    // Send a VOLUNTEER notification to User A
+    const countBefore = await Notification.countDocuments({
+      recipientUserId: userA.id,
+      category: "VOLUNTEER",
+    });
+
+    const notifResult = await createNotification({
+      recipientUserId: userA.id,
+      category: "VOLUNTEER",
+      title: "Shift Modified",
+      message: "Your shift has been moved by 1 hour",
+    });
+
+    assert.equal(notifResult.success, true);
+    assert.equal(notifResult.notificationId, undefined, "Notification must be skipped when preference is disabled");
+
+    const countAfter = await Notification.countDocuments({
+      recipientUserId: userA.id,
+      category: "VOLUNTEER",
+    });
+    assert.equal(countAfter, countBefore);
+  });
+
 });
