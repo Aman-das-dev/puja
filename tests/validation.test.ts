@@ -137,3 +137,37 @@ describe("Login Validation Schema", () => {
   });
 });
 
+describe("Email Verification & Password Reset Schemas", () => {
+  it("validates token length for email verification", () => {
+    const invalidRes = verifyEmailSchema.safeParse({ token: "too-short" });
+    assert.equal(invalidRes.success, false);
+
+    const validRes = verifyEmailSchema.safeParse({
+      token: "a".repeat(64),
+    });
+    assert.equal(validRes.success, true);
+  });
+
+  it("validates forgot-password schema", () => {
+    const res = forgotPasswordSchema.safeParse({ email: "user@example.com" });
+    assert.equal(res.success, true);
+  });
+
+  it("validates reset-password schema with matching password", () => {
+    const res = resetPasswordSchema.safeParse({
+      token: "a".repeat(64),
+      password: "NewStrongPassword2026!",
+      confirmPassword: "NewStrongPassword2026!",
+    });
+    assert.equal(res.success, true);
+  });
+
+  it("rejects reset-password when passwords mismatch", () => {
+    const res = resetPasswordSchema.safeParse({
+      token: "a".repeat(64),
+      password: "NewStrongPassword2026!",
+      confirmPassword: "MismatchPassword2026!",
+    });
+    assert.equal(res.success, false);
+  });
+});
