@@ -1,0 +1,208 @@
+import { NextRequest, NextResponse } from "next/server";
+import { connectToDatabase } from "@/lib/db";
+import { requireCommitteeMembership } from "@/lib/auth/committee-auth";
+import { AuthError } from "@/lib/auth";
+import {
+  CommitteeMembership,
+  Event,
+  VolunteerApplication,
+  Donation,
+  Expense,
+} from "@/models";
+import { formatCurrencyPaise } from "@/lib/validation/finance";
+import { committeeReportQuerySchema } from "@/lib/validation/analytics";
+import type { ApiResponse } from "@/types";
+
+export const dynamic = "force-dynamic";
+export const instant = false;
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ slug: string }> }
+) {
+  try {
+    const { slug } = await params;
+    const { committee } = await requireCommitteeMembership(slug);
+
+    await connectToDatabase();
+
+    const searchParams = Object.fromEntries(request.nextUrl.searchParams);
+    const parsed = committeeReportQuerySchema.safeParse(searchParams);
+
+    if (!parsed.success) {
+      return NextResponse.json<ApiResponse>(
+        { success: false, message: "Invalid query parameters", errors: parsed.error.flatten().fieldErrors },
+        { status: 400 }
+      );
+    }
+
+    const { type, startDate, endDate, status, page, limit } = parsed.data;
+    const committeeId = committee._id;
+    const skip = (page - 1) * limit;
+
+    const dateFilter: Record<string, unknown> = {};
+    if (startDate || endDate) {
+      const range: Record<string, Date> = {};
+      if (startDate) {
+        const d = new Date(startDate);
+        if (!isNaN(d.getTime())) range.$gte = d;
+      }
+      if (endDate) {
+        const d = new Date(endDate);
+        if (!isNaN(d.getTime())) range.$lte = d;
+      }
+      if (Object.keys(range).length > 0) {
+        dateFilter.createdAt = range;
+      }
+    }
+
+    let records: any[] = [];
+    let total = 0;
+
+    switch (type) {
+      case "members": {
+        const query: Record<string, unknown> = { committeeId, ...dateFilter };
+        if (status) query.status = status;
+
+        [total, records] = await Promise.all([
+          CommitteeMembership.countDocuments(query),
+          CommitteeMembership.find(query)
+            .sort({ joinedAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate("userId", "name email phone")
+            .lean(),
+        ]);
+
+        records = records.map((m: any) => ({
+          id: m._id.toString(),
+          name: m.userId?.name || "Unknown",
+          email: m.userId?.email || "Unknown",
+          role: m.role,
+          status: m.status,
+          date: m.joinedAt ? new Date(m.joinedAt).toISOString() : new Date().toISOString(),
+        }));
+        break;
+      }
+
+      case "events": {
+        const query: Record<string, unknown> = { committeeId, ...dateFilter };
+        if (status) query.status = status;
+
+        [total, records] = await Promise.all([
+          Event.countDocuments(query),
+          Event.find(query)
+            .sort({ startDate: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean(),
+        ]);
+
+        records = records.map((e: any) => ({
+          id: e._id.toString(),
+          title: e.title,
+          festivalType: e.festivalType,
+          startDate: e.startDate ? new Date(e.startDate).toISOString() : "",
+          endDate: e.endDate ? new Date(e.endDate).toISOString() : "",
+          location: e.location || "",
+          status: e.status,
+          isPublic: e.isPublic,
+        }));
+        break;
+      }
+
+      case "volunteers": {
+        const query: Record<string, unknown> = { committeeId, ...dateFilter };
+        if (status) query.status = status;
+
+        [total, records] = await Promise.all([
+          VolunteerApplication.countDocuments(query),
+          VolunteerApplication.find(query)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate("userId", "name email phone")
+            .lean(),
+        ]);
+
+        records = records.map((v: any) => ({
+          id: v._id.toString(),
+          name: v.userId?.name || v.fullName || "Unknown",
+          email: v.userId?.email || "Unknown",
+          status: v.status,
+          skills: Array.isArray(v.skills) ? v.skills.join(", ") : "",
+          date: v.createdAt ? new Date(v.createdAt).toISOString() : "",
+        }));
+        break;
+      }
+
+      case "finance": {
+        const donQuery: Record<string, unknown> = { committeeId, ...dateFilter };
+        if (status) donQuery.status = status;
+
+        const [donations, expenses] = await Promise.all([
+          Donation.find(donQuery).sort({ donationDate: -1 }).limit(100).lean(),
+          Expense.find({ committeeId, ...dateFilter }).sort({ expenseDate: -1 }).limit(100).lean(),
+        ]);
+
+        const combined = [
+          ...donations.map((d: any) => ({
+            id: d._id.toString(),
+            type: "DONATION",
+            description: d.purpose || "Donation",
+            donorOrPayee: d.isAnonymous ? "Anonymous Donor" : (d.donorName || "Anonymous"),
+            amountPaise: d.amountPaise,
+            formattedAmount: formatCurrencyPaise(d.amountPaise, d.currency),
+            status: d.status,
+            date: d.donationDate ? new Date(d.donationDate).toISOString() : new Date().toISOString(),
+          })),
+          ...expenses.map((e: any) => ({
+            id: e._id.toString(),
+            type: "EXPENSE",
+            description: e.description || e.category,
+            donorOrPayee: e.category,
+            amountPaise: -e.amountPaise,
+            formattedAmount: `-${formatCurrencyPaise(e.amountPaise, e.currency)}`,
+            status: e.status,
+            date: e.expenseDate ? new Date(e.expenseDate).toISOString() : new Date().toISOString(),
+          })),
+        ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+        total = combined.length;
+        records = combined.slice(skip, skip + limit);
+        break;
+      }
+    }
+
+    return NextResponse.json<
+      ApiResponse<{
+        type: string;
+        records: any[];
+        pagination: {
+          total: number;
+          page: number;
+          limit: number;
+          totalPages: number;
+        };
+      }>
+    >({
+      success: true,
+      message: `${type} report retrieved successfully`,
+      data: {
+        type,
+        records,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      },
+    });
+  } catch (err: unknown) {
+    if (err instanceof AuthError) {
+      return NextResponse.json<ApiResponse>({ success: false, message: err.message }, { status: err.statusCode });
+    }
+    return NextResponse.json<ApiResponse>({ success: false, message: "Internal server error" }, { status: 500 });
+  }
+}
