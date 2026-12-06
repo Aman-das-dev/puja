@@ -74,4 +74,45 @@ describe("Email Verification & Delivery Safety", () => {
     });
   });
 
+  describe("Development Fallback & Simulation", () => {
+    it("simulates delivery in development without SMTP and populates outbox", async () => {
+      const origNodeEnv = process.env.NODE_ENV;
+      Object.assign(process.env, { NODE_ENV: "development" });
+
+      const testEmail = "dev-sim@email-test.pujasphere.org";
+      const rawToken = generateRandomToken(32);
+
+      const result = await sendVerificationEmail(testEmail, "Test Dev User", rawToken);
+
+      assert.equal(result.success, true);
+      assert.equal(result.mode, "simulated");
+      assert.ok(result.previewUrl);
+      assert.ok(result.previewUrl.includes(rawToken));
+
+      // Verify devEmailOutbox was populated
+      const found = devEmailOutbox.find((item) => item.to === testEmail);
+      assert.ok(found);
+      assert.ok(found.link.includes(rawToken));
+
+      Object.assign(process.env, { NODE_ENV: origNodeEnv });
+    });
+
+    it("simulates password reset in development without SMTP", async () => {
+      const origNodeEnv = process.env.NODE_ENV;
+      Object.assign(process.env, { NODE_ENV: "development" });
+
+      const testEmail = "dev-reset@email-test.pujasphere.org";
+      const rawToken = generateRandomToken(32);
+
+      const result = await sendPasswordResetEmail(testEmail, "Reset User", rawToken);
+
+      assert.equal(result.success, true);
+      assert.equal(result.mode, "simulated");
+      assert.ok(result.previewUrl);
+      assert.ok(result.previewUrl.includes(rawToken));
+
+      Object.assign(process.env, { NODE_ENV: origNodeEnv });
+    });
+  });
+
 });
