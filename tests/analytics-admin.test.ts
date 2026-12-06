@@ -375,4 +375,116 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
   // --------------------------------------------------------------------------
   // Requirement 9: User and Committee Status Lifecycle & Self-Lockout Prevention
   // --------------------------------------------------------------------------
+  it("9. User and committee status changes follow the defined policy", async () => {
+    // 9a: Prevent self-lockout
+    const selfLockoutRes = await testFetch(
+      `${BASE_URL}/api/admin/users/${superAdmin.id}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+        },
+        body: JSON.stringify({
+          accountStatus: "SUSPENDED",
+          reason: "Attempting to suspend self",
+        }),
+      }
+    );
+    assert.equal(selfLockoutRes.status, 400);
+
+    // 9b: Suspend target user successfully
+    const suspendRes = await testFetch(
+      `${BASE_URL}/api/admin/users/${targetUser.id}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+        },
+        body: JSON.stringify({
+          accountStatus: "SUSPENDED",
+          reason: "Policy violation",
+        }),
+      }
+    );
+    assert.equal(suspendRes.status, 200);
+
+    // 9c: Verify suspended user sessions are revoked
+    const userContextRes = await testFetch(`${BASE_URL}/api/auth/me`, {
+      headers: {
+        Cookie: `pujasphere_session=${targetUser.sessionToken}`,
+      },
+    });
+    assert.equal(userContextRes.status, 401);
+
+    // 9d: Suspend committee workspace
+    const suspendCommRes = await testFetch(
+      `${BASE_URL}/api/admin/committees/${committeeA.id}/status`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+        },
+        body: JSON.stringify({
+          status: "SUSPENDED",
+          reason: "Annual audit pending",
+        }),
+      }
+    );
+    assert.equal(suspendCommRes.status, 200);
+
+    // Restore committee status
+    await Committee.findByIdAndUpdate(committeeA.id, { status: "ACTIVE" });
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 10: Immutability of Audit Logs
+  // --------------------------------------------------------------------------
+  it("10. Audit logs cannot be modified through ordinary APIs", async () => {
+    // Attempt to POST, PATCH, or DELETE to /api/admin/audit-logs
+    const deleteRes = await testFetch(`${BASE_URL}/api/admin/audit-logs`, {
+      method: "DELETE",
+      headers: {
+        Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+      },
+    });
+
+    assert.equal(deleteRes.status, 405);
+
+    const postRes = await testFetch(`${BASE_URL}/api/admin/audit-logs`, {
+      method: "POST",
+      headers: {
+        Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+      },
+      body: JSON.stringify({ action: "FAKE_ACTION" }),
+    });
+
+    assert.equal(postRes.status, 405);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 11: System Health Secrets Protection
+  // --------------------------------------------------------------------------
+  it("11. Health endpoints do not expose secrets", async () => {
+    const res = await testFetch(`${BASE_URL}/api/admin/health`, {
+      headers: {
+        Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const text = await res.text();
+
+    // Verify secrets are NOT present anywhere in JSON response
+    assert.equal(text.includes("mongodb://"), false);
+    assert.equal(text.includes("Secret123"), false);
+    assert.equal(text.includes("rzp_test"), false);
+    assert.equal(text.includes("password"), false);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 12: Pagination & Query Limits
+  // --------------------------------------------------------------------------
 });
