@@ -57,3 +57,22 @@ describe("Role-Based Authorization Rules", () => {
   });
 });
 
+describe("Account Status Constraints", () => {
+  function isAccountAllowedAccess(status: string, verified: boolean): boolean {
+    if (status === "SUSPENDED") return false;
+    if (status === "PENDING_EMAIL_VERIFICATION" || !verified) return false;
+    return status === "ACTIVE";
+  }
+
+  it("allows verified ACTIVE accounts", () => {
+    assert.equal(isAccountAllowedAccess("ACTIVE", true), true);
+  });
+
+  it("rejects SUSPENDED accounts even if verified", () => {
+    assert.equal(isAccountAllowedAccess("SUSPENDED", true), false);
+  });
+
+  it("rejects unverified PENDING accounts", () => {
+    assert.equal(isAccountAllowedAccess("PENDING_EMAIL_VERIFICATION", false), false);
+  });
+});
