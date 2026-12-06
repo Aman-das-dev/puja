@@ -510,4 +510,42 @@ describe("Phase 5: Puja & Event Management System", () => {
     });
   });
 
+  describe("4. Cancellation & Lifecycle Management", () => {
+    it("allows committee admin to cancel an event and records EVENT_CANCELLED audit log", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/events/${createdEventId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.equal(json.success, true);
+      assert.ok(json.message.includes("cancelled successfully"));
+
+      // Verify event status is updated to CANCELLED in database
+      const dbEvent = await Event.findById(createdEventId);
+      assert.ok(dbEvent);
+      assert.equal(dbEvent.status, "CANCELLED");
+
+      // Verify public endpoint reflects CANCELLED status
+      const pubRes = await testFetch(`${BASE_URL}/api/events/${createdEventSlug}`);
+      assert.equal(pubRes.status, 200);
+      const pubJson = await pubRes.json();
+      assert.equal(pubJson.data.event.status, "CANCELLED");
+
+      // Verify AuditLog for cancellation
+      const audit = await AuditLog.findOne({
+        action: "EVENT_CANCELLED",
+        committeeId: new mongoose.Types.ObjectId(committeeA.id),
+        "metadata.eventId": createdEventId,
+      });
+      assert.ok(audit, "Expected EVENT_CANCELLED audit record");
+    });
+  });
+
 });
