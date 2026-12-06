@@ -70,4 +70,169 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Journey A: Committee Member Applicant
   // -------------------------------------------------------------
+  describe("Journey A: Committee Member Registration, Verification, Session & Logout", () => {
+    const rawPassword = "CommitteePassword123!Safe";
+    const rawVerifyToken = generateRandomToken(32);
+
+    it("Step 1: Registers committee applicant with globalRole USER and PENDING status", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Soma Mukherjee",
+          email: "journey.committee@example.com",
+          password: rawPassword,
+          confirmPassword: rawPassword,
+          registrationCategory: "COMMITTEE_MEMBER",
+          phone: "+91 98301 23456",
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 201);
+      const body = await res.json();
+      assert.equal(body.success, true);
+
+      // Verify in MongoDB
+      const user = await User.findOne({ email: "journey.committee@example.com" });
+      assert.ok(user, "User must exist in database");
+      committeeUserId = user._id.toString();
+
+      assert.equal(user.name, "Soma Mukherjee");
+      assert.equal(user.globalRole, "USER");
+      assert.equal(user.registrationCategory, "COMMITTEE_MEMBER");
+      assert.equal(user.accountStatus, "PENDING_EMAIL_VERIFICATION");
+      assert.equal(user.emailVerifiedAt, null);
+    });
+
+    it("Step 2: Unverified user cannot log in", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "journey.committee@example.com",
+          password: rawPassword,
+        }),
+      });
+
+      assert.equal(res.status, 403);
+      const body = await res.json();
+      assert.equal(body.success, false);
+      assert.ok(body.message.includes("verify your email"));
+    });
+
+    it("Step 3: Verifies email atomically with valid token", async () => {
+      // Create hashed token entry in DB for this test
+      await OneTimeToken.create({
+        userId: committeeUserId,
+        tokenHash: hashToken(rawVerifyToken),
+        purpose: "EMAIL_VERIFICATION",
+        expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      });
+
+      const res = await testFetch(`${BASE_URL}/api/auth/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: rawVerifyToken }),
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+
+      // Verify user transitioned to ACTIVE in DB
+      const user = await User.findById(committeeUserId);
+      assert.ok(user);
+      assert.equal(user.accountStatus, "ACTIVE");
+      assert.ok(user.emailVerifiedAt instanceof Date);
+    });
+
+    it("Step 4: Token cannot be replayed", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: rawVerifyToken }),
+      });
+
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.success, false);
+    });
+
+    it("Step 5: Verified user logs in and receives HttpOnly session cookie", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "journey.committee@example.com",
+          password: rawPassword,
+        }),
+      });
+
+      assert.equal(res.status, 200);
+      const setCookieHeader = res.headers.get("set-cookie");
+      assert.ok(setCookieHeader, "Must return Set-Cookie");
+      assert.ok(setCookieHeader.includes("pujasphere_session="));
+      assert.ok(setCookieHeader.toLowerCase().includes("httponly"));
+
+      // Extract cookie for subsequent calls
+      const match = setCookieHeader.match(/pujasphere_session=([^;]+)/);
+      assert.ok(match && match[1]);
+      verifiedSessionCookie = match[1];
+
+      // Verify session in DB is stored HASHED, not raw token
+      const sessionInDb = await Session.findOne({ userId: committeeUserId });
+      assert.ok(sessionInDb);
+      assert.equal(sessionInDb.tokenHash, hashToken(verifiedSessionCookie));
+      assert.notEqual(sessionInDb.tokenHash, verifiedSessionCookie);
+    });
+
+    it("Step 6: GET /api/auth/me returns safe profile without secrets", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/me`, {
+        headers: {
+          Cookie: `pujasphere_session=${verifiedSessionCookie}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.equal(body.data.user.email, "journey.committee@example.com");
+      assert.equal(body.data.user.registrationCategory, "COMMITTEE_MEMBER");
+      assert.equal(body.data.user.globalRole, "USER");
+      assert.equal(body.data.user.accountStatus, "ACTIVE");
+      assert.equal(body.data.user.passwordHash, undefined);
+    });
+
+    it("Step 7: POST /api/auth/logout revokes session in DB and clears cookie", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/logout`, {
+        method: "POST",
+        headers: {
+          Cookie: `pujasphere_session=${verifiedSessionCookie}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const setCookieHeader = res.headers.get("set-cookie") || "";
+      assert.ok(setCookieHeader.includes("pujasphere_session=;") || setCookieHeader.includes("Max-Age=0") || setCookieHeader.includes("Expires="));
+
+      // Verify session in DB is marked revoked
+      const sessionInDb = await Session.findOne({ tokenHash: hashToken(verifiedSessionCookie) });
+      assert.ok(sessionInDb?.revokedAt !== null, "Session must have revokedAt timestamp");
+    });
+
+    it("Step 8: Revoked session cookie is rejected on GET /api/auth/me", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/me`, {
+        headers: {
+          Cookie: `pujasphere_session=${verifiedSessionCookie}`,
+        },
+      });
+
+      assert.equal(res.status, 401);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey B: Volunteer Applicant Isolation
+  // -------------------------------------------------------------
 });
