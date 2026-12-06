@@ -382,3 +382,49 @@ export async function getUserMemberships(
  * 1. Current user is the owner of the membership, OR
  * 2. Current user is an active COMMITTEE_ADMIN for the committee.
  */
+export async function getAuthorizedMembership(
+  user: SafeUser,
+  membershipId: string
+): Promise<{
+  membership: IMembership;
+  committee: ICommittee;
+  memberUser: IUser;
+}> {
+  await connectToDatabase();
+
+  const membership = await Membership.findById(membershipId);
+  if (!membership) {
+    throw new AuthError("Membership record not found", 404);
+  }
+
+  const committee = await Committee.findById(membership.committeeId);
+  if (!committee) {
+    throw new AuthError("Committee workspace not found", 404);
+  }
+
+  const isOwner = membership.userId.toString() === user.id;
+
+  if (!isOwner) {
+    // Check if user is COMMITTEE_ADMIN of this committee
+    const adminMembership = await CommitteeMembership.findOne({
+      userId: user.id,
+      committeeId: committee._id,
+      role: "COMMITTEE_ADMIN",
+      status: "ACTIVE",
+    });
+
+    if (!adminMembership) {
+      throw new AuthError(
+        "Access denied: You are not authorized to view or download this membership card",
+        403
+      );
+    }
+  }
+
+  const memberUser = await User.findById(membership.userId);
+  if (!memberUser) {
+    throw new AuthError("Member account not found", 404);
+  }
+
+  return { membership, committee, memberUser };
+}
