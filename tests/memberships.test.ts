@@ -343,4 +343,238 @@ describe("Phase 4: Membership Management & Digital ID Cards", () => {
   // -------------------------------------------------------------
   // 2. Administrator Review & Approval Workflows
   // -------------------------------------------------------------
+  describe("Administrator Review & Approval", () => {
+    it("Committee A admin can view application in queue", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      const app = body.data.applications.find(
+        (a: { id: string }) => a.id === createdAppId
+      );
+      assert.ok(app);
+      assert.equal(app.fullName, "Siddhartha Sen");
+    });
+
+    it("ordinary applicant or non-admin cannot view applications queue (403)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${applicantUser.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(res.status, 403);
+    });
+
+    it("Committee B admin cannot view Committee A applications (403)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          headers: {
+            Cookie: `pujasphere_session=${adminB.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(res.status, 403);
+    });
+
+    it("Committee B admin cannot approve Committee A application (403)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications/${createdAppId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminB.sessionToken}`,
+          },
+          body: JSON.stringify({ action: "APPROVE" }),
+        }
+      );
+      assert.equal(res.status, 403);
+    });
+
+    it("self-approval is prevented if admin submits and tries to approve own application (403)", async () => {
+      // Create a pending application manually for adminA in Committee B (where Admin A is not admin)
+      const fakeApp = await MembershipApplication.create({
+        userId: adminA.id,
+        committeeId: committeeA.id,
+        applicationNumber: "APP-SELF-001",
+        fullName: "Admin Alpha Self",
+        status: "PENDING",
+      });
+
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications/${fakeApp._id.toString()}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({ action: "APPROVE" }),
+        }
+      );
+      assert.equal(res.status, 403);
+      const body = await res.json();
+      assert.match(body.message, /Self-approval is forbidden/i);
+
+      // Clean up fake app
+      await fakeApp.deleteOne();
+    });
+
+    it("authorized Committee A admin can APPROVE application and issue membership pass", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications/${createdAppId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            action: "APPROVE",
+            reviewNote: "Approved after locality verification.",
+          }),
+        }
+      );
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.success, true);
+      assert.equal(body.data.application.status, "APPROVED");
+      assert.ok(body.data.membership);
+      assert.equal(body.data.membership.role, "COMMITTEE_MEMBER");
+      assert.equal(body.data.membership.status, "ACTIVE");
+
+      approvedMembershipId = body.data.membership.id;
+      approvedMembershipNumber = body.data.membership.membershipNumber;
+
+      // Ensure membershipNumber matches PREFIX-YEAR-M-0001
+      const year = new Date().getFullYear();
+      assert.match(
+        approvedMembershipNumber,
+        new RegExp(`^[A-Z0-9]+-${year}-M-\\d{4}$`)
+      );
+
+      // Verify CommitteeMembership was created with COMMITTEE_MEMBER role
+      const memberRel = await CommitteeMembership.findOne({
+        userId: applicantUser.id,
+        committeeId: committeeA.id,
+      });
+      assert.ok(memberRel);
+      assert.equal(memberRel.role, "COMMITTEE_MEMBER");
+      assert.equal(memberRel.status, "ACTIVE");
+
+      // Verify Membership record in DB has a hashed QR token (never raw)
+      const membershipDoc = await Membership.findById(approvedMembershipId);
+      assert.ok(membershipDoc);
+      assert.ok(membershipDoc.qrTokenHash);
+      assert.equal(membershipDoc.qrTokenHash.length, 64);
+
+      // Verify audit log entry
+      const audit = await AuditLog.findOne({
+        committeeId: committeeA.id,
+        action: "MEMBERSHIP_APPLICATION_APPROVED",
+      });
+      assert.ok(audit);
+    });
+
+    it("already-reviewed application cannot be reviewed again (400)", async () => {
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications/${createdAppId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({ action: "REJECT" }),
+        }
+      );
+      assert.equal(res.status, 400);
+    });
+
+    it("authorized admin can REJECT an application without creating membership", async () => {
+      // Create a second applicant
+      const passwordHash = await hashPassword("StrongPassword123!");
+      const docOther = await User.create({
+        name: "Second Applicant",
+        email: "p4.test.other@example.com",
+        normalizedEmail: "p4.test.other@example.com",
+        passwordHash,
+        globalRole: "USER",
+        registrationCategory: "VOLUNTEER",
+        accountStatus: "ACTIVE",
+        emailVerifiedAt: new Date(),
+      });
+      const tokenOther = generateRandomToken(32);
+      await Session.create({
+        userId: docOther._id,
+        tokenHash: hashToken(tokenOther),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
+
+      // Submit application
+      const submitRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${tokenOther}`,
+          },
+          body: JSON.stringify({ fullName: "Second Applicant" }),
+        }
+      );
+      assert.equal(submitRes.status, 201);
+      const submitBody = await submitRes.json();
+      const otherAppId = submitBody.data.application.id;
+
+      // Reject application
+      const rejectRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/membership-applications/${otherAppId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            action: "REJECT",
+            reviewNote: "Applications are closed for this sub-committee.",
+          }),
+        }
+      );
+
+      assert.equal(rejectRes.status, 200);
+      const rejectBody = await rejectRes.json();
+      assert.equal(rejectBody.data.application.status, "REJECTED");
+      assert.equal(rejectBody.data.membership, undefined);
+
+      // Verify no Membership record exists
+      const memDoc = await Membership.findOne({ userId: docOther._id, committeeId: committeeA.id });
+      assert.equal(memDoc, null);
+
+      // Verify audit log entry
+      const audit = await AuditLog.findOne({
+        committeeId: committeeA.id,
+        action: "MEMBERSHIP_APPLICATION_REJECTED",
+      });
+      assert.ok(audit);
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 3. Member Roster & Personal Dashboard
+  // -------------------------------------------------------------
 });
