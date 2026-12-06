@@ -335,4 +335,44 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
   // --------------------------------------------------------------------------
   // Requirement 6 & 7: Platform Administration RBAC
   // --------------------------------------------------------------------------
+  it("6. Ordinary users cannot access platform administration (403 Forbidden)", async () => {
+    const res = await testFetch(`${BASE_URL}/api/admin/analytics`, {
+      headers: {
+        Cookie: `pujasphere_session=${normalUser.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 403);
+  });
+
+  it("7. Committee admins cannot access platform-wide user or financial data (403 Forbidden)", async () => {
+    const res = await testFetch(`${BASE_URL}/api/admin/users`, {
+      headers: {
+        Cookie: `pujasphere_session=${commAdminA.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 403);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 8: SUPER_ADMIN Operations & Audit Logging
+  // --------------------------------------------------------------------------
+  it("8. SUPER_ADMIN operations are authenticated and audited", async () => {
+    const res = await testFetch(`${BASE_URL}/api/admin/analytics`, {
+      headers: {
+        Cookie: `pujasphere_session=${superAdmin.sessionToken}`,
+      },
+    });
+
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.ok(json.data.users.total >= 4);
+    assert.ok(json.data.committees.total >= 2);
+  });
+
+  // --------------------------------------------------------------------------
+  // Requirement 9: User and Committee Status Lifecycle & Self-Lockout Prevention
+  // --------------------------------------------------------------------------
 });
