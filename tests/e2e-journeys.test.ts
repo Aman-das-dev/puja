@@ -548,4 +548,101 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Validation Edge Cases
   // -------------------------------------------------------------
+  describe("Validation Edge Cases", () => {
+    it("Rejects password under 12 characters", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Test User",
+          email: "journey.shortpass@example.com",
+          password: "short",
+          confirmPassword: "short",
+          registrationCategory: "VOLUNTEER",
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.success, false);
+      assert.ok(body.errors?.password);
+    });
+
+    it("Rejects mismatched password confirmation", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Test User",
+          email: "journey.mismatch@example.com",
+          password: "ValidPassword123!",
+          confirmPassword: "DifferentPassword123!",
+          registrationCategory: "DONOR",
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.success, false);
+    });
+
+    it("Rejects invalid registration category", async () => {
+      const res = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Test User",
+          email: "journey.badcat@example.com",
+          password: "ValidPassword123!",
+          confirmPassword: "ValidPassword123!",
+          registrationCategory: "ADMINISTRATOR", // Invalid category
+          termsAccepted: true,
+        }),
+      });
+
+      assert.equal(res.status, 400);
+    });
+
+    it("Handles duplicate email registration safely with anti-enumeration response", async () => {
+      // First registration
+      const res1 = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Duplicate User",
+          email: "journey.duplicate@example.com",
+          password: "ValidPassword123!",
+          confirmPassword: "ValidPassword123!",
+          registrationCategory: "DONOR",
+          termsAccepted: true,
+        }),
+      });
+      assert.equal(res1.status, 201);
+
+      // Second registration with different casing
+      const res2 = await testFetch(`${BASE_URL}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Duplicate User",
+          email: "JOURNEY.DUPLICATE@EXAMPLE.COM",
+          password: "ValidPassword123!",
+          confirmPassword: "ValidPassword123!",
+          registrationCategory: "DONOR",
+          termsAccepted: true,
+        }),
+      });
+
+      // Anti-enumeration: returns 200 with standard registration message
+      assert.equal(res2.status, 200);
+      const body = await res2.json();
+      assert.equal(body.success, true);
+
+      // Confirm only ONE record was stored in MongoDB
+      const count = await User.countDocuments({ normalizedEmail: "journey.duplicate@example.com" });
+      assert.equal(count, 1, "Database must enforce unique normalized email");
+    });
+  });
 });
