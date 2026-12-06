@@ -49,4 +49,25 @@ describe("Phase 1 + Phase 2 End-to-End Audit & Journeys", () => {
   // -------------------------------------------------------------
   // Phase 1: Health & Landing Page
   // -------------------------------------------------------------
+  describe("Phase 1 Baseline Verification", () => {
+    it("GET /api/health returns 200 with service info and connected database", async () => {
+      const res = await testFetch(`${BASE_URL}/api/health`);
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.status, "ok");
+      assert.equal(data.service, "PujaSphere");
+      assert.equal(data.database.status, "connected");
+    });
+
+    it("GET / returns 200 and loads landing page with festival branding", async () => {
+      const res = await testFetch(`${BASE_URL}/`);
+      assert.equal(res.status, 200);
+      const text = await res.text();
+      assert.ok(text.includes("PujaSphere"));
+    });
+  });
+
+  // -------------------------------------------------------------
+  // Journey A: Committee Member Applicant
+  // -------------------------------------------------------------
 });
