@@ -366,4 +366,109 @@ describe("Phase 3: Multi-Committee Workspaces & Tenant Isolation", () => {
   // -------------------------------------------------------------
   // 3. Workspace Listing & Membership Scoping
   // -------------------------------------------------------------
+  describe("Workspace Listing & Membership Scoping", () => {
+    it("User A only sees Committee A in workspace list", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        headers: {
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      const ids = body.data.workspaces.map((w: { committee: { id: string } }) => w.committee.id);
+
+      assert.ok(ids.includes(committeeA.id), "User A must see Committee A");
+      assert.ok(!ids.includes(committeeB.id), "User A must NOT see Committee B");
+    });
+
+    it("User B only sees Committee B in workspace list", async () => {
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        headers: {
+          Cookie: `pujasphere_session=${userB.sessionToken}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      const ids = body.data.workspaces.map((w: { committee: { id: string } }) => w.committee.id);
+
+      assert.ok(ids.includes(committeeB.id), "User B must see Committee B");
+      assert.ok(!ids.includes(committeeA.id), "User B must NOT see Committee A");
+    });
+
+    it("User who belongs to multiple committees sees both", async () => {
+      // Add User A as a regular COMMITTEE_MEMBER to Committee B
+      await CommitteeMembership.create({
+        userId: userA.id,
+        committeeId: committeeB.id,
+        role: "COMMITTEE_MEMBER",
+        status: "ACTIVE",
+      });
+
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        headers: {
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      const ids = body.data.workspaces.map((w: { committee: { id: string } }) => w.committee.id);
+
+      assert.ok(ids.includes(committeeA.id));
+      assert.ok(ids.includes(committeeB.id));
+
+      // Verify distinct roles: Admin in Comm A, Member in Comm B
+      const roleInA = body.data.workspaces.find((w: { committee: { id: string } }) => w.committee.id === committeeA.id)?.role;
+      const roleInB = body.data.workspaces.find((w: { committee: { id: string } }) => w.committee.id === committeeB.id)?.role;
+      assert.equal(roleInA, "COMMITTEE_ADMIN");
+      assert.equal(roleInB, "COMMITTEE_MEMBER");
+    });
+
+    it("Revoking membership removes workspace from listing and denies access", async () => {
+      // Revoke User A's membership in Committee B
+      await CommitteeMembership.updateOne(
+        { userId: userA.id, committeeId: committeeB.id },
+        { $set: { status: "REVOKED" } }
+      );
+
+      const res = await testFetch(`${BASE_URL}/api/workspaces`, {
+        headers: {
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+      });
+
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      const ids = body.data.workspaces.map((w: { committee: { id: string } }) => w.committee.id);
+      assert.ok(!ids.includes(committeeB.id), "Revoked membership must not appear in listing");
+
+      // Direct access to Committee B by User A must now be rejected
+      const accessRes = await testFetch(`${BASE_URL}/api/workspaces/${committeeB.slug}`, {
+        headers: {
+          Cookie: `pujasphere_session=${userA.sessionToken}`,
+        },
+      });
+      assert.equal(accessRes.status, 403);
+    });
+
+    it("compound index prevents duplicate membership for same user & committee", async () => {
+      await assert.rejects(
+        async () => {
+          await CommitteeMembership.create({
+            userId: userA.id,
+            committeeId: committeeA.id,
+            role: "VOLUNTEER",
+            status: "ACTIVE",
+          });
+        },
+        /duplicate key|E11000/i
+      );
+    });
+  });
+
+  // -------------------------------------------------------------
+  // 4. Strict Tenant Isolation
+  // -------------------------------------------------------------
 });
