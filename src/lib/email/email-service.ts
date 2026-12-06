@@ -135,3 +135,89 @@ export async function sendVerificationEmail(
 /**
  * Sends a PujaSphere password reset email.
  */
+export async function sendPasswordResetEmail(
+  to: string,
+  name: string,
+  rawToken: string
+): Promise<SendEmailResult> {
+  const env = getServerEnv();
+  const resetUrl = `${env.APP_URL}/reset-password?token=${encodeURIComponent(
+    rawToken
+  )}`;
+  const subject = "Reset your PujaSphere password";
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8">
+        <title>${subject}</title>
+      </head>
+      <body style="font-family: Arial, sans-serif; background-color: #fefdfb; margin: 0; padding: 24px; color: #6e1f39;">
+        <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border: 1px solid #f6e7b0; border-radius: 12px; overflow: hidden;">
+          <tr>
+            <td style="background-color: #6e1f39; padding: 24px; text-align: center;">
+              <h1 style="color: #f0d47d; margin: 0; font-size: 24px;">PujaSphere</h1>
+              <p style="color: #f5ced6; margin: 4px 0 0; font-size: 13px;">Security Notification</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 32px 24px;">
+              <h2 style="color: #6e1f39; margin-top: 0;">Hello, ${name}</h2>
+              <p style="color: #4a1526; line-height: 1.6;">We received a request to reset your PujaSphere account password. Click the button below to choose a new password:</p>
+              <div style="text-align: center; margin: 32px 0;">
+                <a href="${resetUrl}" style="background-color: #9b2547; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Reset Password</a>
+              </div>
+              <p style="color: #71411c; font-size: 13px; line-height: 1.5;">This link will expire in ${env.PASSWORD_RESET_TOKEN_TTL_MINUTES} minutes. If you did not request a password reset, you can safely ignore this emailâ€”your password remains secure.</p>
+              <hr style="border: 0; border-top: 1px solid #f6e7b0; margin: 24px 0;" />
+              <p style="color: #999999; font-size: 12px; word-break: break-all;">Link:<br/><a href="${resetUrl}" style="color: #9b2547;">${resetUrl}</a></p>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  `;
+
+  const text = `Hello ${name},\n\nA password reset was requested for your PujaSphere account. Reset your password by visiting this link:\n${resetUrl}\n\nThis link will expire in ${env.PASSWORD_RESET_TOKEN_TTL_MINUTES} minutes. If you did not request this, please ignore this email.`;
+
+  const transporter = getTransporter();
+
+  if (transporter) {
+    try {
+      const info = await transporter.sendMail({
+        from: env.EMAIL_FROM,
+        to,
+        subject,
+        text,
+        html,
+      });
+      return { success: true, messageId: info.messageId, mode: "smtp" };
+    } catch (err) {
+      const sanitized = (err as Error).message.replace(/pass(word)?\s*[:=]\s*\S+/gi, "password=[REDACTED]");
+      console.error(`âŒ [PujaSphere Email] Password reset email SMTP failure for ${to}: ${sanitized}`);
+      return { success: false, mode: "failed", error: sanitized };
+    }
+  }
+
+  // Development Fallback: Only permitted in development / test environments
+  if (env.NODE_ENV !== "production") {
+    console.log(
+      `\nðŸ“§ [DEV EMAIL] Password Reset Link for ${to}:\nðŸ”— ${resetUrl}\n`
+    );
+    devEmailOutbox.push({
+      to,
+      subject,
+      link: resetUrl,
+      timestamp: new Date().toISOString(),
+    });
+    if (devEmailOutbox.length > 50) devEmailOutbox.shift();
+    return { success: true, previewUrl: resetUrl, mode: "simulated" };
+  }
+
+  console.warn(`âš ï¸ [PujaSphere Email] Failed to send password reset email to ${to}: SMTP is not configured in production.`);
+  return { success: false, mode: "unconfigured", error: "SMTP is not configured in production environment." };
+}
+
+/**
+ * Sends a notification email when a membership application is submitted.
+ */
