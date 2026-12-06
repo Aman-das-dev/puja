@@ -353,3 +353,32 @@ export async function listCommitteeMembers(
 /**
  * Returns all active memberships belonging to the current user.
  */
+export async function getUserMemberships(
+  userId: string
+): Promise<SafeMembership[]> {
+  await connectToDatabase();
+
+  const memberships = await Membership.find({
+    userId,
+  }).sort({ issuedAt: -1 });
+
+  if (!memberships.length) return [];
+
+  const committeeIds = memberships.map((m) => m.committeeId);
+  const committees = await Committee.find({ _id: { $in: committeeIds } });
+  const commMap = new Map<string, ICommittee>();
+  committees.forEach((c) => commMap.set(c._id.toString(), c));
+
+  const user = await User.findById(userId);
+
+  return memberships.map((m) =>
+    toSafeMembership(m, commMap.get(m.committeeId.toString()), user)
+  );
+}
+
+/**
+ * Retrieves a single membership record with strict authorization checks.
+ * Authorized if:
+ * 1. Current user is the owner of the membership, OR
+ * 2. Current user is an active COMMITTEE_ADMIN for the committee.
+ */
