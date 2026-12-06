@@ -357,3 +357,136 @@ export interface PublicEvent {
 /* Phase 6: Volunteer Management & Shift Scheduling Types             */
 /* ================================================================== */
 
+export type VolunteerApplicationStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "WITHDRAWN";
+
+export type VolunteerAssignmentStatus = "ACTIVE" | "INACTIVE" | "COMPLETED";
+
+export type ShiftStatus =
+  | "OPEN"
+  | "FILLED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type AttendanceStatus =
+  | "NOT_MARKED"
+  | "PRESENT"
+  | "LATE"
+  | "ABSENT"
+  | "EXCUSED";
+
+export interface SafeVolunteerApplication {
+  id: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  userPhone?: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  eventId?: string;
+  eventTitle?: string;
+  areasOfInterest: string[];
+  skills?: string;
+  availabilityNotes?: string;
+  status: VolunteerApplicationStatus;
+  submittedAt: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: string | null;
+  rejectionReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SafeVolunteerAssignment {
+  id: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  userPhone?: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  eventId?: string;
+  eventTitle?: string;
+  assignedResponsibility: string;
+  notes?: string;
+  status: VolunteerAssignmentStatus;
+  assignedAt: string;
+  assignedBy: string;
+  assignedByName?: string;
+  endDate?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SafeShiftAssignment {
+  id: string;
+  shiftId: string;
+  shiftTitle?: string;
+  committeeId: string;
+  volunteerId: string;
+  volunteerName?: string;
+  volunteerEmail?: string;
+  volunteerPhone?: string;
+  status: "ASSIGNED" | "COMPLETED" | "CANCELLED";
+  assignedBy: string;
+  assignedByName?: string;
+  assignedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SafeShift {
+  id: string;
+  committeeId: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  eventId?: string;
+  eventTitle?: string;
+  title: string;
+  responsibility: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  venue: string;
+  requiredVolunteers: number;
+  assignedVolunteerIds: string[];
+  assignedCount: number;
+  status: ShiftStatus;
+  createdBy: string;
+  createdByName?: string;
+  updatedBy?: string;
+  assignments?: SafeShiftAssignment[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SafeShiftAttendance {
+  id: string;
+  shiftId: string;
+  shiftTitle?: string;
+  committeeId: string;
+  volunteerId: string;
+  volunteerName?: string;
+  attendanceStatus: AttendanceStatus;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  recordedBy: string;
+  recordedByName?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ================================================================== */
+/* Phase 7: Donations, Receipts & Financial Reports Types             */
+/* ================================================================== */
+
+/** Payment methods supported for offline/recorded donations and expenses. */
