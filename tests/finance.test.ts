@@ -610,4 +610,102 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   /* ------------------------------------------------------------------ */
   /* 4. Expense Management & Approval Policy                            */
   /* ------------------------------------------------------------------ */
+  describe("Expense Management & Approval Policy", () => {
+    it("12. enforces expense approval rules: creator cannot approve their own expense", async () => {
+      // Finance Manager A records an expense
+      const recordRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/expenses`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            category: "PRASAD_AND_FOOD",
+            description: "50kg Khichuri rice and ghee",
+            amount: 3500,
+            paymentMethod: "CASH",
+            expenseReference: "EXP-FOOD-001",
+          }),
+        }
+      );
+      assert.equal(recordRes.status, 201);
+      const expenseData = (await recordRes.json()).data;
+      recordedExpenseId = expenseData.id;
+
+      // Finance Manager A attempts to approve their own expense -> FORBIDDEN (403)
+      const selfApproveRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/expenses/${recordedExpenseId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({ status: "APPROVED" }),
+        }
+      );
+      assert.equal(selfApproveRes.status, 403);
+      const errData = await selfApproveRes.json();
+      assert.match(errData.message, /creator.*cannot approve/i);
+
+      // Admin A (a different authorized manager) can approve the expense
+      const validApproveRes = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/expenses/${recordedExpenseId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${adminA.sessionToken}`,
+          },
+          body: JSON.stringify({ status: "APPROVED" }),
+        }
+      );
+      assert.equal(validApproveRes.status, 200);
+      const approvedData = (await validApproveRes.json()).data;
+      assert.equal(approvedData.status, "APPROVED");
+    });
+
+    it("13. excludes pending expenses from finalized expense totals", async () => {
+      // Record a second expense that remains PENDING_APPROVAL
+      await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/expenses`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+          body: JSON.stringify({
+            category: "SOUND_AND_LIGHTING",
+            description: "Pandal LED chandeliers",
+            amount: 15000,
+            paymentMethod: "BANK_TRANSFER",
+            expenseReference: "EXP-LIGHT-002",
+          }),
+        }
+      );
+
+      const res = await testFetch(
+        `${BASE_URL}/api/workspaces/${committeeA.slug}/finance/summary`,
+        {
+          method: "GET",
+          headers: {
+            Cookie: `pujasphere_session=${financeManagerA.sessionToken}`,
+          },
+        }
+      );
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      // Approved expense total must be exactly 350000 paise (â‚¹3,500.00)
+      assert.equal(data.data.totalApprovedExpensesPaise, 350000);
+      // Pending expenses must be 1500000 paise (â‚¹15,000.00)
+      assert.equal(data.data.pendingExpensesPaise, 1500000);
+    });
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 5. CSV Export, Injection Prevention & Audit Logging                */
+  /* ------------------------------------------------------------------ */
 });
