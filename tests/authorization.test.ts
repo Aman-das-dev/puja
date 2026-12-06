@@ -36,3 +36,24 @@ describe("SafeUser Profile Sanitization", () => {
   });
 });
 
+describe("Role-Based Authorization Rules", () => {
+  function checkRoleAccess(
+    userRole: GlobalRole,
+    allowedRoles: GlobalRole[]
+  ): boolean {
+    return allowedRoles.includes(userRole);
+  }
+
+  it("permits USER access when USER role is allowed", () => {
+    assert.equal(checkRoleAccess("USER", ["USER", "SUPER_ADMIN"]), true);
+  });
+
+  it("denies normal USER access to SUPER_ADMIN-only resources", () => {
+    assert.equal(checkRoleAccess("USER", ["SUPER_ADMIN"]), false);
+  });
+
+  it("permits SUPER_ADMIN access to admin resources", () => {
+    assert.equal(checkRoleAccess("SUPER_ADMIN", ["SUPER_ADMIN"]), true);
+  });
+});
+
