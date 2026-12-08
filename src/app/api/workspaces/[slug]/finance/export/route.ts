@@ -53,7 +53,21 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         "Document Ref",
       ];
 
-      const rows = expenses.map((e: any) => [
+      const rows = (
+        expenses as unknown as Array<{
+          expenseReference: string;
+          expenseDate?: Date;
+          category: string;
+          description: string;
+          amountPaise: number;
+          paymentMethod: string;
+          status: string;
+          eventId?: { title?: string } | null;
+          recordedBy?: { name?: string } | null;
+          approvedBy?: { name?: string } | null;
+          documentReference?: string;
+        }>
+      ).map((e) => [
         sanitizeCsvCell(e.expenseReference),
         sanitizeCsvCell(e.expenseDate ? new Date(e.expenseDate).toLocaleDateString("en-IN") : ""),
         sanitizeCsvCell(e.category),
@@ -94,7 +108,22 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         "Verified By",
       ];
 
-      const rows = donations.map((d: any) => [
+      const rows = (
+        donations as unknown as Array<{
+          receiptNumber?: string;
+          donationDate?: Date;
+          isAnonymous?: boolean;
+          donorName?: string;
+          amountPaise: number;
+          paymentMethod: string;
+          purpose?: string;
+          status: string;
+          transactionReference?: string;
+          eventId?: { title?: string } | null;
+          recordedBy?: { name?: string } | null;
+          verifiedBy?: { name?: string } | null;
+        }>
+      ).map((d) => [
         sanitizeCsvCell(d.receiptNumber || ""),
         sanitizeCsvCell(d.donationDate ? new Date(d.donationDate).toLocaleDateString("en-IN") : ""),
         sanitizeCsvCell(d.isAnonymous ? "Anonymous Donor" : (d.donorName || "Anonymous Donor")),
@@ -134,11 +163,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         "Cache-Control": "private, no-cache, no-store, must-revalidate",
       },
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/finance/export error:", error);

@@ -66,13 +66,13 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     const pdfBuffer = await generateDonationReceiptPdf({
       donation,
       committee,
-      eventTitle: (donation.eventId as any)?.title,
-      verifierName: (donation.verifiedBy as any)?.name,
+      eventTitle: (donation.eventId as unknown as { title?: string } | null)?.title,
+      verifierName: (donation.verifiedBy as unknown as { name?: string } | null)?.name,
     });
 
     const filename = `PujaSphere-Receipt-${donation.receiptNumber || donation._id.toString()}.pdf`;
 
-    return new Response(pdfBuffer as any, {
+    return new Response(new Uint8Array(pdfBuffer), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
@@ -81,11 +81,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         "Cache-Control": "private, no-cache, no-store, must-revalidate",
       },
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/receipts/[receiptId]/pdf error:", error);

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/db";
 import { getFinanceContext } from "@/lib/auth/finance-auth";
-import { Donation } from "@/models";
+import { Donation, type IDonation } from "@/models";
 import { toSafeReceipt } from "@/lib/finance/finance-sanitize";
 import type { ApiResponse, SafeReceipt } from "@/types";
 
@@ -67,9 +67,9 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     }
 
     const safeReceipt = toSafeReceipt(
-      donation as any,
+      donation as unknown as IDonation,
       committee,
-      (donation as any).eventId?.title
+      (donation as unknown as { eventId?: { title?: string } | null }).eventId?.title
     );
 
     return NextResponse.json<ApiResponse<SafeReceipt>>({
@@ -77,11 +77,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       message: "Receipt retrieved successfully",
       data: safeReceipt,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/receipts/[receiptId] error:", error);
