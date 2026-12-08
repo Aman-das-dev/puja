@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { Notification, Committee } from "@/models";
+import { Notification, Committee, type INotification } from "@/models";
 import { getCurrentUser } from "@/lib/auth/authorization";
 import { notificationQuerySchema } from "@/lib/validation/notification";
 import { toSafeNotification } from "@/lib/notifications/notification-service";
@@ -81,17 +81,17 @@ export async function GET(req: NextRequest) {
       )
     );
 
-    const committees: any[] = await Committee.find({ _id: { $in: committeeIds } })
+    const committees = await Committee.find({ _id: { $in: committeeIds } })
       .select("name slug")
       .lean();
 
     const committeeMap = new Map<string, { name: string; slug: string }>(
-      committees.map((c: any) => [c._id.toString(), { name: c.name, slug: c.slug }])
+      committees.map((c) => [c._id.toString(), { name: c.name, slug: c.slug }])
     );
 
-    const safeNotifications: SafeNotification[] = notifications.map((n: any) =>
+    const safeNotifications: SafeNotification[] = notifications.map((n) =>
       toSafeNotification(
-        n,
+        n as unknown as INotification,
         n.committeeId ? committeeMap.get(n.committeeId.toString()) : null
       )
     );
