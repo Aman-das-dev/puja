@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { requireSuperAdmin, AuthError, toSafeUser } from "@/lib/auth";
-import { User } from "@/models/User";
+import { User, type IUser } from "@/models/User";
 import { adminUserQuerySchema } from "@/lib/validation/admin";
 import type { ApiResponse, SafeUser } from "@/types";
 
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
         .lean(),
     ]);
 
-    const safeUsers: SafeUser[] = users.map((u: any) => toSafeUser(u));
+    const safeUsers: SafeUser[] = users.map((u) => toSafeUser(u as unknown as IUser));
 
     return NextResponse.json<
       ApiResponse<{

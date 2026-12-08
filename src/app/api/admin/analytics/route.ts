@@ -92,7 +92,16 @@ export async function GET() {
         formattedTotalDonations: formatCurrencyPaise(totalVerifiedDonationsPaise),
         formattedTotalExpenses: formatCurrencyPaise(totalApprovedExpensesPaise),
       },
-      recentActivity: recentAuditLogs.map((log: any) => ({
+      recentActivity: (
+        recentAuditLogs as unknown as Array<{
+          _id: { toString(): string };
+          action: string;
+          createdAt?: Date;
+          userId?: { email?: string } | null;
+          committeeId?: { name?: string } | null;
+          metadata?: Record<string, unknown>;
+        }>
+      ).map((log) => ({
         id: log._id.toString(),
         action: log.action,
         timestamp: log.createdAt ? new Date(log.createdAt).toISOString() : new Date().toISOString(),

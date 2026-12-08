@@ -66,9 +66,19 @@ export async function GET(request: NextRequest) {
         .lean(),
     ]);
 
+    interface PopulatedAuditLog {
+      _id: { toString(): string };
+      userId?: { _id?: { toString(): string }; toString(): string; name?: string; email?: string } | null;
+      committeeId?: { _id?: { toString(): string }; toString(): string; name?: string; slug?: string } | null;
+      action: string;
+      metadata?: Record<string, unknown> | null;
+      ipAddress?: string;
+      createdAt?: Date;
+    }
+
     // Redact sensitive patterns from metadata
-    const sanitizedLogs = logs.map((log: any) => {
-      let safeMeta = log.metadata || {};
+    const sanitizedLogs = (logs as unknown as PopulatedAuditLog[]).map((log) => {
+      let safeMeta: Record<string, unknown> = log.metadata || {};
       if (typeof safeMeta === "object" && safeMeta !== null) {
         const copy = { ...safeMeta };
         delete copy.token;
@@ -96,7 +106,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json<
       ApiResponse<{
-        logs: any[];
+        logs: typeof sanitizedLogs;
         pagination: {
           total: number;
           page: number;
