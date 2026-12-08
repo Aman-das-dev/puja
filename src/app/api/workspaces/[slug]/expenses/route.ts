@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { requireFinanceManager } from "@/lib/auth/finance-auth";
-import { Expense, Event, AuditLog } from "@/models";
+import { Expense, Event, AuditLog, type IExpense } from "@/models";
 import { recordExpenseSchema } from "@/lib/validation/finance";
 import { toSafeExpense } from "@/lib/finance/finance-sanitize";
 import type { ApiResponse, SafeExpense } from "@/types";
@@ -54,16 +54,23 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       Expense.countDocuments(query),
     ]);
 
-    const safeExpenses: SafeExpense[] = expenses.map((e: any) =>
-      toSafeExpense(
-        e,
+    interface PopulatedExpense {
+      eventId?: { title?: string } | null;
+      recordedBy?: { name?: string } | null;
+      approvedBy?: { name?: string } | null;
+    }
+
+    const safeExpenses: SafeExpense[] = expenses.map((e) => {
+      const pop = e as unknown as PopulatedExpense;
+      return toSafeExpense(
+        e as unknown as IExpense,
         committee.name,
         committee.slug,
-        e.eventId?.title,
-        e.recordedBy?.name,
-        e.approvedBy?.name
-      )
-    );
+        pop.eventId?.title,
+        pop.recordedBy?.name,
+        pop.approvedBy?.name
+      );
+    });
 
     return NextResponse.json<
       ApiResponse<{
@@ -83,11 +90,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         },
       },
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/expenses error:", error);
@@ -212,11 +220,12 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("POST /api/workspaces/[slug]/expenses error:", error);

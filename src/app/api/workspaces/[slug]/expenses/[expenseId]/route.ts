@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { requireFinanceManager } from "@/lib/auth/finance-auth";
-import { Expense, AuditLog } from "@/models";
+import { Expense, AuditLog, type IExpense } from "@/models";
 import { updateExpenseStatusSchema } from "@/lib/validation/finance";
 import { toSafeExpense } from "@/lib/finance/finance-sanitize";
-import type { ApiResponse, SafeExpense } from "@/types";
+import type { ApiResponse, AuditLogAction, SafeExpense } from "@/types";
 
 export const instant = false;
 
@@ -39,13 +39,19 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       );
     }
 
+    const popExpense = expense as unknown as {
+      eventId?: { title?: string } | null;
+      recordedBy?: { name?: string } | null;
+      approvedBy?: { name?: string } | null;
+    };
+
     const safeExpense = toSafeExpense(
-      expense as any,
+      expense as unknown as IExpense,
       committee.name,
       committee.slug,
-      (expense as any).eventId?.title,
-      (expense as any).recordedBy?.name,
-      (expense as any).approvedBy?.name
+      popExpense.eventId?.title,
+      popExpense.recordedBy?.name,
+      popExpense.approvedBy?.name
     );
 
     return NextResponse.json<ApiResponse<SafeExpense>>({
@@ -53,11 +59,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       message: "Expense retrieved successfully",
       data: safeExpense,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/expenses/[expenseId] error:", error);
@@ -130,7 +137,7 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
 
     if (status === "APPROVED") {
       expense.status = "APPROVED";
-      expense.approvedBy = user.id as any;
+      expense.approvedBy = user.id as unknown as typeof expense.approvedBy;
       expense.approvedAt = new Date();
     } else {
       expense.status = status;
@@ -142,7 +149,7 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
 
     await expense.save();
 
-    let auditAction: any = "EXPENSE_APPROVED";
+    let auditAction: AuditLogAction = "EXPENSE_APPROVED";
     if (status === "REJECTED") auditAction = "EXPENSE_REJECTED";
     else if (status === "CORRECTED") auditAction = "EXPENSE_CORRECTED";
 
@@ -174,11 +181,12 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
       message: `Expense status updated to ${status} successfully`,
       data: safeExpense,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/workspaces/[slug]/expenses/[expenseId] error:", error);
