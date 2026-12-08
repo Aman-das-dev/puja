@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { Notification } from "@/models";
 import { getCurrentUser } from "@/lib/auth/authorization";
@@ -11,7 +11,7 @@ export const instant = false;
  * GET /api/notifications/unread-count
  * Returns unread notifications count for the authenticated recipient user.
  */
-export async function GET(_req: NextRequest) {
+export async function GET() {
   try {
     const user = await getCurrentUser();
     if (!user) {

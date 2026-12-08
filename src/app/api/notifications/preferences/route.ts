@@ -12,7 +12,7 @@ export const instant = false;
  * GET /api/notifications/preferences
  * Returns the authenticated user's notification preferences.
  */
-export async function GET(_req: NextRequest) {
+export async function GET() {
   try {
     const user = await getCurrentUser();
     if (!user) {

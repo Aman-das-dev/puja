@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { Notification } from "@/models";
 import { getCurrentUser } from "@/lib/auth/authorization";
@@ -10,7 +10,7 @@ export const instant = false;
  * POST /api/notifications/mark-all-read
  * Marks all unread notifications as read for the authenticated recipient user only.
  */
-export async function POST(_req: NextRequest) {
+export async function POST() {
   try {
     const user = await getCurrentUser();
     if (!user) {
