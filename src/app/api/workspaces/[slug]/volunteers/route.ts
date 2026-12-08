@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { resolveCommittee } from "@/lib/auth/committee-auth";
 import { getVolunteerContext } from "@/lib/auth/volunteer-auth";
 import {
   CommitteeMembership,
   VolunteerAssignment,
   User,
   Event,
+  type IVolunteerAssignment,
 } from "@/models";
 import { toSafeVolunteerAssignment } from "@/lib/volunteer/volunteer-sanitize";
 import type { ApiResponse, SafeVolunteerAssignment } from "@/types";
@@ -90,7 +90,7 @@ export async function GET(
       const ev = a.eventId ? eventMap.get(a.eventId.toString()) : undefined;
 
       return toSafeVolunteerAssignment(
-        a as any,
+        a as unknown as IVolunteerAssignment,
         committee.name,
         committee.slug,
         u?.name,

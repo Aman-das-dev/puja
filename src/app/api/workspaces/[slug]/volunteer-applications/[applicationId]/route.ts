@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { resolveCommittee } from "@/lib/auth/committee-auth";
-import {
-  requireVolunteerCoordinator,
-  getVolunteerContext,
-} from "@/lib/auth/volunteer-auth";
+import { getVolunteerContext } from "@/lib/auth/volunteer-auth";
 import { requireVerifiedUser } from "@/lib/auth/authorization";
 import {
   VolunteerApplication,
@@ -154,7 +151,7 @@ export async function PATCH(
     const { status: targetStatus, rejectionReason } = parseResult.data;
 
     application.status = targetStatus;
-    application.reviewedBy = user.id as any;
+    application.reviewedBy = user.id as unknown as typeof application.reviewedBy;
     application.reviewedAt = new Date();
     if (rejectionReason) {
       application.rejectionReason = rejectionReason;
@@ -241,11 +238,12 @@ export async function PATCH(
       message: `Volunteer application ${targetStatus.toLowerCase()} successfully`,
       data: safeApplication,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/workspaces/[slug]/volunteer-applications/[applicationId] error:", error);

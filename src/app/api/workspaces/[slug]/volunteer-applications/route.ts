@@ -8,6 +8,7 @@ import {
   User,
   Event,
   AuditLog,
+  type IVolunteerApplication,
 } from "@/models";
 import { createVolunteerApplicationSchema } from "@/lib/validation/volunteer";
 import { toSafeVolunteerApplication } from "@/lib/volunteer/volunteer-sanitize";
@@ -114,7 +115,7 @@ export async function GET(
       const e = app.eventId ? eventMap.get(app.eventId.toString()) : undefined;
 
       return toSafeVolunteerApplication(
-        app as any,
+        app as unknown as IVolunteerApplication,
         committee.name,
         committee.slug,
         u?.name,
@@ -282,16 +283,17 @@ export async function POST(
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; code?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
 
     // Handle MongoDB duplicate key error from unique partial index
-    if (error?.code === 11000) {
+    if (err?.code === 11000) {
       return NextResponse.json<ApiResponse>(
         {
           success: false,

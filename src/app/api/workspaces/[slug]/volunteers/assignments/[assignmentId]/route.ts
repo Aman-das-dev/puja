@@ -114,11 +114,12 @@ export async function PATCH(
       message: "Volunteer assignment updated successfully",
       data: safeAssignment,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/workspaces/[slug]/volunteers/assignments/[assignmentId] error:", error);
