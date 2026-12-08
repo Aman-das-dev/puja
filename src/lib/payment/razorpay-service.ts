@@ -128,7 +128,10 @@ export async function createRazorpayRefund(params: {
     options.notes = params.notes;
   }
 
-  const refund = await client.payments.refund(params.paymentId, options as any);
+  const refund = await client.payments.refund(
+    params.paymentId,
+    options as Parameters<typeof client.payments.refund>[1]
+  );
 
   return {
     id: refund.id,

@@ -155,9 +155,10 @@ export async function sendNotification(
         metadata: metadata || {},
         read: false,
       });
-    } catch (createErr: any) {
+    } catch (createErr: unknown) {
       // Catch concurrent duplicate key insert on deduplicationKey
-      if (createErr.code === 11000 && deduplicationKey) {
+      const mongoErr = createErr as { code?: number };
+      if (mongoErr?.code === 11000 && deduplicationKey) {
         const existing = await Notification.findOne({
           recipientUserId,
           deduplicationKey,
