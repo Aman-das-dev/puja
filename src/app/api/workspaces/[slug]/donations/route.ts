@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { requireFinanceManager, getFinanceContext } from "@/lib/auth/finance-auth";
-import { Donation, Event, User, AuditLog } from "@/models";
+import { Donation, Event, User, AuditLog, type IDonation } from "@/models";
 import { recordDonationSchema } from "@/lib/validation/finance";
 import { toSafeDonation } from "@/lib/finance/finance-sanitize";
 import type { ApiResponse, SafeDonation } from "@/types";
@@ -74,17 +74,24 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       Donation.countDocuments(query),
     ]);
 
-    const safeDonations: SafeDonation[] = donations.map((d: any) =>
-      toSafeDonation(
-        d,
+    interface PopulatedDonation {
+      eventId?: { title?: string } | null;
+      recordedBy?: { name?: string } | null;
+      verifiedBy?: { name?: string } | null;
+    }
+
+    const safeDonations: SafeDonation[] = donations.map((d) => {
+      const pop = d as unknown as PopulatedDonation;
+      return toSafeDonation(
+        d as unknown as IDonation,
         committee.name,
         committee.slug,
-        d.eventId?.title,
-        d.recordedBy?.name,
-        d.verifiedBy?.name,
+        pop.eventId?.title,
+        pop.recordedBy?.name,
+        pop.verifiedBy?.name,
         !isManager // mask internal notes for donors/public
-      )
-    );
+      );
+    });
 
     return NextResponse.json<
       ApiResponse<{
@@ -104,11 +111,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         },
       },
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/donations error:", error);
@@ -263,14 +271,15 @@ export async function POST(request: NextRequest, { params }: RouteProps) {
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; code?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
-    if (error?.code === 11000) {
+    if (err?.code === 11000) {
       return NextResponse.json<ApiResponse>(
         { success: false, message: "Duplicate transaction reference detected for this committee" },
         { status: 409 }

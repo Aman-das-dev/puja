@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { requireFinanceManager, getFinanceContext } from "@/lib/auth/finance-auth";
-import { Donation, AuditLog, getNextReceiptNumber } from "@/models";
+import { Donation, AuditLog, getNextReceiptNumber, type IDonation } from "@/models";
 import { updateDonationStatusSchema } from "@/lib/validation/finance";
 import { toSafeDonation } from "@/lib/finance/finance-sanitize";
-import type { ApiResponse, SafeDonation } from "@/types";
+import type { ApiResponse, AuditLogAction, SafeDonation } from "@/types";
 
 export const instant = false;
 
@@ -62,13 +62,19 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       );
     }
 
+    const popDonation = donation as unknown as {
+      eventId?: { title?: string } | null;
+      recordedBy?: { name?: string } | null;
+      verifiedBy?: { name?: string } | null;
+    };
+
     const safeDonation = toSafeDonation(
-      donation as any,
+      donation as unknown as IDonation,
       committee.name,
       committee.slug,
-      (donation as any).eventId?.title,
-      (donation as any).recordedBy?.name,
-      (donation as any).verifiedBy?.name,
+      popDonation.eventId?.title,
+      popDonation.recordedBy?.name,
+      popDonation.verifiedBy?.name,
       !isManager // mask internal notes for donors
     );
 
@@ -77,11 +83,12 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
       message: "Donation retrieved successfully",
       data: safeDonation,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("GET /api/workspaces/[slug]/donations/[donationId] error:", error);
@@ -146,7 +153,7 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
 
     if (status === "VERIFIED") {
       donation.status = "VERIFIED";
-      donation.verifiedBy = user.id as any;
+      donation.verifiedBy = user.id as unknown as typeof donation.verifiedBy;
       donation.verifiedAt = new Date();
 
       // Allocate unique atomic receipt sequence if not already assigned
@@ -165,7 +172,7 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
     await donation.save();
 
     // Determine audit action
-    let auditAction: any = "DONATION_VERIFIED";
+    let auditAction: AuditLogAction = "DONATION_VERIFIED";
     if (status === "REJECTED") auditAction = "DONATION_REJECTED";
     else if (status === "CANCELLED") auditAction = "DONATION_CANCELLED";
     else if (status === "REFUNDED") auditAction = "DONATION_REFUNDED";
@@ -210,11 +217,12 @@ export async function PATCH(request: NextRequest, { params }: RouteProps) {
       message: `Donation status updated to ${status} successfully`,
       data: safeDonation,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/workspaces/[slug]/donations/[donationId] error:", error);
