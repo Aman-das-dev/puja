@@ -23,8 +23,20 @@ export default function AdminAuditLogsPage() {
   );
 }
 
+interface AuditLogEntry {
+  id: string;
+  action: string;
+  userName?: string;
+  userEmail?: string;
+  committeeName?: string;
+  committeeSlug?: string;
+  metadata?: Record<string, unknown>;
+  ipAddress?: string;
+  createdAt: string;
+}
+
 function AuditLogsContent() {
-  const [logs, setLogs] = useState<any[]>([]);
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
