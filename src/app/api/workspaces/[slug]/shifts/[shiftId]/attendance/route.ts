@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { resolveCommittee } from "@/lib/auth/committee-auth";
 import {
   requireVolunteerCoordinator,
   getVolunteerContext,
@@ -10,6 +9,7 @@ import {
   ShiftAttendance,
   User,
   AuditLog,
+  type IShiftAttendance,
 } from "@/models";
 import { recordAttendanceSchema } from "@/lib/validation/volunteer";
 import { toSafeShiftAttendance } from "@/lib/volunteer/volunteer-sanitize";
@@ -89,7 +89,7 @@ export async function GET(
       const v = userMap.get(rec.volunteerId.toString());
       const r = userMap.get(rec.recordedBy.toString());
       return toSafeShiftAttendance(
-        rec as any,
+        rec as unknown as IShiftAttendance,
         shift.title,
         v?.name,
         r?.name
@@ -237,15 +237,16 @@ export async function POST(
       },
       { status: 201 }
     );
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; code?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
 
-    if (error?.code === 11000) {
+    if (err?.code === 11000) {
       return NextResponse.json<ApiResponse>(
         { success: false, message: "Attendance record already exists for this volunteer in this shift" },
         { status: 409 }

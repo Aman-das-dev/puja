@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
-import { resolveCommittee } from "@/lib/auth/committee-auth";
 import {
   requireVolunteerCoordinator,
   getVolunteerContext,
@@ -12,6 +11,8 @@ import {
   Event,
   User,
   AuditLog,
+  type IShiftAssignment,
+  type IShiftAttendance,
 } from "@/models";
 import { updateShiftSchema } from "@/lib/validation/volunteer";
 import {
@@ -39,7 +40,7 @@ export async function GET(
 ) {
   try {
     const { slug, shiftId } = await params;
-    const { user, committee, isCoordinator } = await getVolunteerContext(slug);
+    const { user, committee } = await getVolunteerContext(slug);
 
     if (!user) {
       return NextResponse.json<ApiResponse>(
@@ -89,7 +90,7 @@ export async function GET(
     const safeAssignments = rawAssignments.map((a) => {
       const u = userMap.get(a.volunteerId.toString());
       return toSafeShiftAssignment(
-        a as any,
+        a as unknown as IShiftAssignment,
         shift.title,
         u?.name,
         u?.email,
@@ -100,7 +101,7 @@ export async function GET(
     const safeAttendance: SafeShiftAttendance[] = rawAttendance.map((att) => {
       const u = userMap.get(att.volunteerId.toString());
       return toSafeShiftAttendance(
-        att as any,
+        att as unknown as IShiftAttendance,
         shift.title,
         u?.name
       );
@@ -197,10 +198,12 @@ export async function PATCH(
     if (updates.venue) shift.venue = updates.venue;
     if (updates.requiredVolunteers) shift.requiredVolunteers = updates.requiredVolunteers;
     if (updates.eventId !== undefined) {
-      shift.eventId = updates.eventId ? (updates.eventId as any) : undefined;
+      shift.eventId = updates.eventId
+        ? (updates.eventId as unknown as typeof shift.eventId)
+        : undefined;
     }
     if (updates.status) shift.status = updates.status;
-    shift.updatedBy = user.id as any;
+    shift.updatedBy = user.id as unknown as typeof shift.updatedBy;
 
     await shift.save();
 
@@ -264,11 +267,12 @@ export async function PATCH(
       message: "Shift updated successfully",
       data: safeShift,
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("PATCH /api/workspaces/[slug]/shifts/[shiftId] error:", error);
@@ -306,7 +310,7 @@ export async function DELETE(
     }
 
     shift.status = "CANCELLED";
-    shift.updatedBy = user.id as any;
+    shift.updatedBy = user.id as unknown as typeof shift.updatedBy;
     await shift.save();
 
     await AuditLog.create({
@@ -323,11 +327,12 @@ export async function DELETE(
       success: true,
       message: "Shift cancelled successfully",
     });
-  } catch (error: any) {
-    if (error?.status === 401 || error?.status === 403 || error?.status === 404) {
+  } catch (error: unknown) {
+    const err = error as { status?: number; message?: string };
+    if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
       return NextResponse.json<ApiResponse>(
-        { success: false, message: error.message },
-        { status: error.status }
+        { success: false, message: err.message || "Request failed" },
+        { status: err.status }
       );
     }
     console.error("DELETE /api/workspaces/[slug]/shifts/[shiftId] error:", error);
