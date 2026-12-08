@@ -105,9 +105,9 @@ export async function GET(
           sanitizeCsvCell(e.festivalType),
           sanitizeCsvCell(e.startDate ? new Date(e.startDate).toISOString() : ""),
           sanitizeCsvCell(e.endDate ? new Date(e.endDate).toISOString() : ""),
-          sanitizeCsvCell(e.location || ""),
+          sanitizeCsvCell(e.venueName || e.venueAddress || ""),
           sanitizeCsvCell(e.status),
-          sanitizeCsvCell(e.isPublic ? "Public" : "Private"),
+          sanitizeCsvCell(e.visibility === "PUBLIC" ? "Public" : "Private"),
         ]);
 
         csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");

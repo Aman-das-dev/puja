@@ -114,9 +114,9 @@ export async function GET(
           festivalType: e.festivalType,
           startDate: e.startDate ? new Date(e.startDate).toISOString() : "",
           endDate: e.endDate ? new Date(e.endDate).toISOString() : "",
-          location: e.location || "",
+          location: e.venueName || e.venueAddress || "",
           status: e.status,
-          isPublic: e.isPublic,
+          isPublic: e.visibility === "PUBLIC",
         }));
         break;
       }
