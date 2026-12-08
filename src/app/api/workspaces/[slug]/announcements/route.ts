@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import { resolveCommittee, requireCommitteeAdmin } from "@/lib/auth/committee-auth";
-import { getCurrentUser } from "@/lib/auth/authorization";
 import { Announcement, CommitteeMembership, User, AuditLog } from "@/models";
 import { createAnnouncementSchema } from "@/lib/validation/notification";
 import { sendNotification } from "@/lib/notifications/notification-service";
@@ -13,11 +12,26 @@ interface RouteProps {
   params: Promise<{ slug: string }>;
 }
 
+interface AnnouncementLike {
+  _id: { toString(): string };
+  committeeId: { toString(): string };
+  authorUserId: { toString(): string };
+  title: string;
+  message: string;
+  status: SafeAnnouncement["status"];
+  targetAudience: SafeAnnouncement["targetAudience"];
+  publishedAt?: Date | null;
+  expiresAt?: Date | null;
+  destinationPath?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /**
  * Helper to format announcement for API responses.
  */
 function toSafeAnnouncement(
-  doc: any,
+  doc: AnnouncementLike,
   committee: { name: string; slug: string },
   authorName?: string
 ): SafeAnnouncement {
@@ -71,7 +85,7 @@ export async function GET(_req: NextRequest, { params }: RouteProps) {
       .lean();
     const authorMap = new Map(authors.map((u) => [u._id.toString(), u.name]));
 
-    const safeList = announcements.map((a: any) =>
+    const safeList = announcements.map((a) =>
       toSafeAnnouncement(a, committee, authorMap.get(a.authorUserId.toString()))
     );
 
@@ -186,7 +200,7 @@ export async function POST(req: NextRequest, { params }: RouteProps) {
       { status: 201 }
     );
   } catch (error: unknown) {
-    const status = (error as any)?.status || 500;
+    const status = (error as { status?: number })?.status || 500;
     return NextResponse.json<ApiResponse>(
       {
         success: false,
