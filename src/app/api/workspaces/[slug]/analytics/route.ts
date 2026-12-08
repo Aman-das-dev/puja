@@ -205,7 +205,15 @@ export async function GET(
         formattedNetBalance: formatCurrencyPaise(netRecordedBalancePaise),
         isFinancialModuleActive: true,
       },
-      recentActivity: recentLogs.map((log: any) => ({
+      recentActivity: (
+        recentLogs as unknown as Array<{
+          _id: { toString(): string };
+          action: string;
+          userId?: { name?: string; email?: string } | null;
+          createdAt?: Date;
+          metadata?: Record<string, unknown>;
+        }>
+      ).map((log) => ({
         id: log._id.toString(),
         action: log.action,
         actorName: log.userId?.name,

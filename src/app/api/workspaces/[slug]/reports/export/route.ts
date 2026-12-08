@@ -71,7 +71,14 @@ export async function GET(
           .lean();
 
         const headers = ["Member Name", "Email", "Role", "Status", "Joined Date"];
-        const rows = members.map((m: any) => [
+        const rows = (
+          members as unknown as Array<{
+            userId?: { name?: string; email?: string } | null;
+            role: string;
+            status: string;
+            joinedAt?: Date;
+          }>
+        ).map((m) => [
           sanitizeCsvCell(m.userId?.name || "Unknown"),
           sanitizeCsvCell(m.userId?.email || "Unknown"),
           sanitizeCsvCell(m.role),
@@ -93,7 +100,7 @@ export async function GET(
           .lean();
 
         const headers = ["Title", "Festival", "Start Date", "End Date", "Location", "Status", "Visibility"];
-        const rows = events.map((e: any) => [
+        const rows = events.map((e) => [
           sanitizeCsvCell(e.title),
           sanitizeCsvCell(e.festivalType),
           sanitizeCsvCell(e.startDate ? new Date(e.startDate).toISOString() : ""),
@@ -118,7 +125,15 @@ export async function GET(
           .lean();
 
         const headers = ["Volunteer Name", "Email", "Status", "Skills", "Applied Date"];
-        const rows = volunteers.map((v: any) => [
+        const rows = (
+          volunteers as unknown as Array<{
+            userId?: { name?: string; email?: string } | null;
+            fullName?: string;
+            status: string;
+            skills?: string[];
+            createdAt?: Date;
+          }>
+        ).map((v) => [
           sanitizeCsvCell(v.userId?.name || v.fullName || "Unknown"),
           sanitizeCsvCell(v.userId?.email || "Unknown"),
           sanitizeCsvCell(v.status),
@@ -142,7 +157,7 @@ export async function GET(
         const headers = ["Transaction Type", "Description", "Donor / Payee", "Amount (INR)", "Status", "Date"];
         const rows: string[][] = [];
 
-        for (const d of donations as any[]) {
+        for (const d of donations) {
           rows.push([
             sanitizeCsvCell("DONATION"),
             sanitizeCsvCell(d.purpose || "Donation"),
@@ -153,7 +168,7 @@ export async function GET(
           ]);
         }
 
-        for (const e of expenses as any[]) {
+        for (const e of expenses) {
           rows.push([
             sanitizeCsvCell("EXPENSE"),
             sanitizeCsvCell(e.description || e.category),

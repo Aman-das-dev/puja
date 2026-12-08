@@ -56,7 +56,7 @@ export async function GET(
       }
     }
 
-    let records: any[] = [];
+    let records: Record<string, unknown>[] = [];
     let total = 0;
 
     switch (type) {
@@ -64,7 +64,7 @@ export async function GET(
         const query: Record<string, unknown> = { committeeId, ...dateFilter };
         if (status) query.status = status;
 
-        [total, records] = await Promise.all([
+        const [count, memberDocs] = await Promise.all([
           CommitteeMembership.countDocuments(query),
           CommitteeMembership.find(query)
             .sort({ joinedAt: -1 })
@@ -73,8 +73,17 @@ export async function GET(
             .populate("userId", "name email phone")
             .lean(),
         ]);
+        total = count;
 
-        records = records.map((m: any) => ({
+        records = (
+          memberDocs as unknown as Array<{
+            _id: { toString(): string };
+            userId?: { name?: string; email?: string } | null;
+            role: string;
+            status: string;
+            joinedAt?: Date;
+          }>
+        ).map((m) => ({
           id: m._id.toString(),
           name: m.userId?.name || "Unknown",
           email: m.userId?.email || "Unknown",
@@ -89,7 +98,7 @@ export async function GET(
         const query: Record<string, unknown> = { committeeId, ...dateFilter };
         if (status) query.status = status;
 
-        [total, records] = await Promise.all([
+        const [count, eventDocs] = await Promise.all([
           Event.countDocuments(query),
           Event.find(query)
             .sort({ startDate: -1 })
@@ -97,8 +106,9 @@ export async function GET(
             .limit(limit)
             .lean(),
         ]);
+        total = count;
 
-        records = records.map((e: any) => ({
+        records = eventDocs.map((e) => ({
           id: e._id.toString(),
           title: e.title,
           festivalType: e.festivalType,
@@ -115,7 +125,7 @@ export async function GET(
         const query: Record<string, unknown> = { committeeId, ...dateFilter };
         if (status) query.status = status;
 
-        [total, records] = await Promise.all([
+        const [count, volunteerDocs] = await Promise.all([
           VolunteerApplication.countDocuments(query),
           VolunteerApplication.find(query)
             .sort({ createdAt: -1 })
@@ -124,8 +134,18 @@ export async function GET(
             .populate("userId", "name email phone")
             .lean(),
         ]);
+        total = count;
 
-        records = records.map((v: any) => ({
+        records = (
+          volunteerDocs as unknown as Array<{
+            _id: { toString(): string };
+            userId?: { name?: string; email?: string } | null;
+            fullName?: string;
+            status: string;
+            skills?: string[];
+            createdAt?: Date;
+          }>
+        ).map((v) => ({
           id: v._id.toString(),
           name: v.userId?.name || v.fullName || "Unknown",
           email: v.userId?.email || "Unknown",
@@ -146,7 +166,7 @@ export async function GET(
         ]);
 
         const combined = [
-          ...donations.map((d: any) => ({
+          ...donations.map((d) => ({
             id: d._id.toString(),
             type: "DONATION",
             description: d.purpose || "Donation",
@@ -156,7 +176,7 @@ export async function GET(
             status: d.status,
             date: d.donationDate ? new Date(d.donationDate).toISOString() : new Date().toISOString(),
           })),
-          ...expenses.map((e: any) => ({
+          ...expenses.map((e) => ({
             id: e._id.toString(),
             type: "EXPENSE",
             description: e.description || e.category,
@@ -177,7 +197,7 @@ export async function GET(
     return NextResponse.json<
       ApiResponse<{
         type: string;
-        records: any[];
+        records: Record<string, unknown>[];
         pagination: {
           total: number;
           page: number;
