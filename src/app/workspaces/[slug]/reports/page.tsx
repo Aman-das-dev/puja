@@ -30,6 +30,24 @@ export default function CommitteeReportsPage({
   );
 }
 
+interface ReportRecord {
+  id: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  status?: string;
+  date?: string;
+  title?: string;
+  festivalType?: string;
+  startDate?: string;
+  location?: string;
+  skills?: string;
+  type?: string;
+  description?: string;
+  donorOrPayee?: string;
+  formattedAmount?: string;
+}
+
 function CommitteeReportsContent({
   params,
 }: {
@@ -38,7 +56,7 @@ function CommitteeReportsContent({
   const { slug } = use(params);
 
   const [activeTab, setActiveTab] = useState<ReportType>("members");
-  const [records, setRecords] = useState<any[]>([]);
+  const [records, setRecords] = useState<ReportRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
