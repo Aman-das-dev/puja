@@ -8,6 +8,8 @@ import {
   CommitteeMembership,
   User,
   Event,
+  type IShiftAssignment,
+  type IShiftAttendance,
 } from "@/models";
 import {
   toSafeShift,
@@ -68,7 +70,7 @@ export default async function ShiftDetailPage({
   const safeAssignments = rawAssignments.map((a) => {
     const u = userMap.get(a.volunteerId.toString());
     return toSafeShiftAssignment(
-      a as any,
+      a as unknown as IShiftAssignment,
       shiftDoc.title,
       u?.name,
       u?.email,
@@ -79,7 +81,7 @@ export default async function ShiftDetailPage({
   const safeAttendance: SafeShiftAttendance[] = rawAttendance.map((att) => {
     const u = userMap.get(att.volunteerId.toString());
     return toSafeShiftAttendance(
-      att as any,
+      att as unknown as IShiftAttendance,
       shiftDoc.title,
       u?.name
     );

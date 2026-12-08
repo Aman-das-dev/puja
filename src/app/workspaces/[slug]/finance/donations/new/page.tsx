@@ -93,8 +93,8 @@ function RecordDonationContent() {
       }
 
       router.push(`/workspaces/${slug}/finance`);
-    } catch (err: any) {
-      setError(err.message || "Failed to record donation");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to record donation");
     } finally {
       setLoading(false);
     }

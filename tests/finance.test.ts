@@ -45,7 +45,6 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
   let regularUser: { id: string; sessionToken: string; email: string };
 
   let committeeA: { id: string; slug: string; name: string };
-  let committeeB: { id: string; slug: string; name: string };
   let eventA: { id: string; title: string };
 
   let verifiedDonationId: string = "";
@@ -82,7 +81,7 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
       email: string,
       globalRole: "USER" | "SUPER_ADMIN" = "USER"
     ) {
-      const user: any = await User.create({
+      const user = await User.create({
         name,
         email,
         normalizedEmail: email.toLowerCase().trim(),
@@ -140,7 +139,6 @@ describe("Phase 7: Donations, Receipts & Financial Reports", () => {
       createdBy: new mongoose.Types.ObjectId(financeManagerB.id),
       status: "ACTIVE",
     });
-    committeeB = { id: cB._id.toString(), slug: cB.slug, name: cB.name };
 
     // Create Event in Committee A
     const ev = await Event.create({

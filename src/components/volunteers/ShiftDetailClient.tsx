@@ -22,7 +22,6 @@ import {
 } from "./VolunteerStatusBadge";
 import type {
   SafeShift,
-  SafeShiftAssignment,
   SafeShiftAttendance,
   SafeUser,
   AttendanceStatus,
@@ -57,7 +56,7 @@ export function ShiftDetailClient({
   const [submittingAssign, setSubmittingAssign] = useState(false);
 
   // Attendance editing state per volunteer
-  const [attendanceRecords, setAttendanceRecords] =
+  const [attendanceRecords] =
     useState<SafeShiftAttendance[]>(initialAttendance);
   const [markingVolunteerId, setMarkingVolunteerId] = useState<string | null>(
     null
@@ -464,7 +463,7 @@ export function ShiftDetailClient({
                           <select
                             value={selectedStatus}
                             onChange={(e) =>
-                              setSelectedStatus(e.target.value as any)
+                              setSelectedStatus(e.target.value as AttendanceStatus)
                             }
                             className="rounded-lg border border-gold-300 px-2 py-1 text-xs"
                           >

@@ -2,10 +2,10 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { connectToDatabase } from "@/lib/db";
 import { requireVolunteerCoordinator } from "@/lib/auth/volunteer-auth";
-import { Event } from "@/models";
+import { Event, type IEvent } from "@/models";
 import { toSafeEvent } from "@/lib/event/event-sanitize";
 import { ShiftForm } from "@/components/volunteers/ShiftForm";
-import { ArrowLeft, Calendar, Plus } from "lucide-react";
+import { ArrowLeft, Calendar } from "lucide-react";
 import type { SafeEvent } from "@/types";
 
 export const instant = false;
@@ -36,7 +36,7 @@ export default async function NewShiftPage({ params }: NewShiftPageProps) {
     .lean();
 
   const safeEvents: SafeEvent[] = events.map((e) =>
-    toSafeEvent(e as any, { name: committee.name, slug: committee.slug })
+    toSafeEvent(e as unknown as IEvent, { name: committee.name, slug: committee.slug })
   );
 
   return (

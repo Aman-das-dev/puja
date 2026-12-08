@@ -9,7 +9,11 @@ import {
   VolunteerAssignment,
   CommitteeMembership,
   User,
-  Event,
+  type IShift,
+  type IShiftAssignment,
+  type IShiftAttendance,
+  type IVolunteerApplication,
+  type IVolunteerAssignment,
 } from "@/models";
 import {
   toSafeShift,
@@ -84,7 +88,7 @@ export default async function WorkspaceVolunteersPage({
     const safeAsgns = shiftAsgns.map((a) => {
       const u = userMap.get(a.volunteerId.toString());
       return toSafeShiftAssignment(
-        a as any,
+        a as unknown as IShiftAssignment,
         s.title,
         u?.name,
         u?.email,
@@ -93,7 +97,7 @@ export default async function WorkspaceVolunteersPage({
     });
 
     return toSafeShift(
-      s as any,
+      s as unknown as IShift,
       committee.name,
       committee.slug,
       undefined,
@@ -122,7 +126,7 @@ export default async function WorkspaceVolunteersPage({
     (app) => {
       const u = appUserMap.get(app.userId.toString());
       return toSafeVolunteerApplication(
-        app as any,
+        app as unknown as IVolunteerApplication,
         committee.name,
         committee.slug,
         u?.name,
@@ -152,7 +156,7 @@ export default async function WorkspaceVolunteersPage({
     (a) => {
       const u = genUserMap.get(a.userId.toString());
       return toSafeVolunteerAssignment(
-        a as any,
+        a as unknown as IVolunteerAssignment,
         committee.name,
         committee.slug,
         u?.name,
@@ -172,7 +176,7 @@ export default async function WorkspaceVolunteersPage({
     .lean();
 
   const safeAttendance: SafeShiftAttendance[] = rawAttendance.map((att) => {
-    return toSafeShiftAttendance(att as any);
+    return toSafeShiftAttendance(att as unknown as IShiftAttendance);
   });
 
   // 5. Approved Committee Volunteers (for coordinator assignment select)

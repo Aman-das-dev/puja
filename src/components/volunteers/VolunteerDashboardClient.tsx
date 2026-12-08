@@ -10,7 +10,6 @@ import {
   HeartHandshake,
   Plus,
   Search,
-  Filter,
   CheckCircle,
   XCircle,
   AlertCircle,
@@ -20,7 +19,6 @@ import {
 } from "lucide-react";
 import { ShiftCard } from "./ShiftCard";
 import {
-  ShiftStatusBadge,
   ApplicationStatusBadge,
   AttendanceStatusBadge,
 } from "./VolunteerStatusBadge";

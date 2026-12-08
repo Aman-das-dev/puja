@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connectToDatabase } from "@/lib/db";
 import { resolveCommittee } from "@/lib/auth/committee-auth";
 import { getCurrentUser } from "@/lib/auth/authorization";
-import { Event } from "@/models";
+import { Event, type IEvent } from "@/models";
 import { toSafeEvent } from "@/lib/event/event-sanitize";
 import { VolunteerApplicationForm } from "@/components/volunteers/VolunteerApplicationForm";
 import { ArrowLeft, HeartHandshake } from "lucide-react";
@@ -43,7 +43,7 @@ export default async function ApplyVolunteerPage({
     .lean();
 
   const safeEvents: SafeEvent[] = events.map((e) =>
-    toSafeEvent(e as any, { name: committee.name, slug: committee.slug })
+    toSafeEvent(e as unknown as IEvent, { name: committee.name, slug: committee.slug })
   );
 
   return (

@@ -86,8 +86,8 @@ function RecordExpenseContent() {
       }
 
       router.push(`/workspaces/${slug}/finance`);
-    } catch (err: any) {
-      setError(err.message || "Failed to record expense");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to record expense");
     } finally {
       setLoading(false);
     }

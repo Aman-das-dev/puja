@@ -5,7 +5,6 @@ import { User } from "../src/models/User.ts";
 import { Session } from "../src/models/Session.ts";
 import { Committee } from "../src/models/Committee.ts";
 import { CommitteeMembership } from "../src/models/CommitteeMembership.ts";
-import { Event } from "../src/models/Event.ts";
 import { Donation } from "../src/models/Donation.ts";
 import { Expense } from "../src/models/Expense.ts";
 import { AuditLog } from "../src/models/AuditLog.ts";
@@ -46,7 +45,7 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
     const passwordHash = await hashPassword("Secret123!");
 
     async function createUser(name: string, email: string, globalRole: "SUPER_ADMIN" | "USER" = "USER") {
-      const user: any = await User.create({
+      const user = await User.create({
         name,
         email,
         normalizedEmail: email.toLowerCase().trim(),
@@ -74,7 +73,7 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
     normalUser = await createUser("Normal User", "user@p10test.local", "USER");
     targetUser = await createUser("Target User", "target@p10test.local", "USER");
 
-    const commADoc: any = await Committee.create({
+    const commADoc = await Committee.create({
       name: "P10 Committee Alpha",
       slug: "p10-alpha",
       city: "Kolkata",
@@ -85,7 +84,7 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
       createdBy: commAdminA.id,
     });
 
-    const commBDoc: any = await Committee.create({
+    const commBDoc = await Committee.create({
       name: "P10 Committee Beta",
       slug: "p10-beta",
       city: "Siliguri",
@@ -506,7 +505,7 @@ describe("Phase 10: Analytics, Reporting & Platform Administration", () => {
   // --------------------------------------------------------------------------
   it("13. Missing optional modules or empty collections produce a safe unavailable state", async () => {
     // Create an empty committee
-    const emptyComm: any = await Committee.create({
+    const emptyComm = await Committee.create({
       name: "P10 Empty Committee",
       slug: "p10-empty",
       city: "Durgapur",

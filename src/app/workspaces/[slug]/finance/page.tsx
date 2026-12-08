@@ -127,8 +127,8 @@ function FinanceDashboardContent() {
       }
       setMessage({ text: "Donation verified and receipt allocated successfully!", type: "success" });
       fetchData();
-    } catch (err: any) {
-      setMessage({ text: err.message, type: "error" });
+    } catch (err: unknown) {
+      setMessage({ text: err instanceof Error ? err.message : "Failed to verify donation", type: "error" });
     } finally {
       setActionLoading(null);
     }
@@ -150,8 +150,8 @@ function FinanceDashboardContent() {
       }
       setMessage({ text: "Donation status updated to REJECTED", type: "success" });
       fetchData();
-    } catch (err: any) {
-      setMessage({ text: err.message, type: "error" });
+    } catch (err: unknown) {
+      setMessage({ text: err instanceof Error ? err.message : "Failed to reject donation", type: "error" });
     } finally {
       setActionLoading(null);
     }
@@ -172,8 +172,8 @@ function FinanceDashboardContent() {
       }
       setMessage({ text: "Expense approved successfully!", type: "success" });
       fetchData();
-    } catch (err: any) {
-      setMessage({ text: err.message, type: "error" });
+    } catch (err: unknown) {
+      setMessage({ text: err instanceof Error ? err.message : "Failed to approve expense", type: "error" });
     } finally {
       setActionLoading(null);
     }
@@ -195,8 +195,8 @@ function FinanceDashboardContent() {
       }
       setMessage({ text: "Expense status updated to REJECTED", type: "success" });
       fetchData();
-    } catch (err: any) {
-      setMessage({ text: err.message, type: "error" });
+    } catch (err: unknown) {
+      setMessage({ text: err instanceof Error ? err.message : "Failed to reject expense", type: "error" });
     } finally {
       setActionLoading(null);
     }

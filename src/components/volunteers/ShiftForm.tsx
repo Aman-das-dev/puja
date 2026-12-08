@@ -3,8 +3,8 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { standardResponsibilities } from "@/lib/validation/volunteer";
-import { AlertCircle, Calendar, Clock, MapPin, Users, Sparkles } from "lucide-react";
-import type { SafeEvent, SafeShift } from "@/types";
+import { AlertCircle } from "lucide-react";
+import type { SafeEvent, SafeShift, ShiftStatus } from "@/types";
 
 interface ShiftFormProps {
   workspaceSlug: string;
@@ -338,7 +338,7 @@ export function ShiftForm({
             <select
               value={formData.status}
               onChange={(e) =>
-                setFormData({ ...formData, status: e.target.value as any })
+                setFormData({ ...formData, status: e.target.value as ShiftStatus })
               }
               className="mt-1.5 w-full rounded-xl border border-gold-300 bg-white px-3.5 py-2 text-sm text-stone-900 shadow-sm focus:border-maroon-700 focus:outline-none focus:ring-1 focus:ring-maroon-700"
             >

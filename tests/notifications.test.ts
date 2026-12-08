@@ -9,7 +9,6 @@ import { Notification } from "../src/models/Notification.ts";
 import { NotificationPreference } from "../src/models/NotificationPreference.ts";
 import { Announcement } from "../src/models/Announcement.ts";
 import { Donation } from "../src/models/Donation.ts";
-import { PaymentTransaction } from "../src/models/PaymentTransaction.ts";
 import { hashToken, generateRandomToken } from "../src/lib/auth/tokens.ts";
 import { hashPassword } from "../src/lib/auth/password.ts";
 import { isValidSafePath } from "../src/lib/validation/notification.ts";
@@ -107,7 +106,7 @@ describe("Phase 9: Notifications & Communication Center", () => {
     const passwordHash = await hashPassword("Secret123!");
 
     async function createUser(name: string, email: string) {
-      const user: any = await User.create({
+      const user = await User.create({
         name,
         email,
         normalizedEmail: email.toLowerCase().trim(),
@@ -134,7 +133,7 @@ describe("Phase 9: Notifications & Communication Center", () => {
     userB = await createUser("User Beta", "userb@p9test.local");
     adminA = await createUser("Admin Alpha", "admina@p9test.local");
 
-    const commADoc: any = await Committee.create({
+    const commADoc = await Committee.create({
       name: "P9 Committee Alpha",
       slug: "p9-alpha",
       city: "Kolkata",
@@ -145,7 +144,7 @@ describe("Phase 9: Notifications & Communication Center", () => {
     });
     committeeA = { id: commADoc._id.toString(), slug: commADoc.slug, name: commADoc.name };
 
-    const commBDoc: any = await Committee.create({
+    const commBDoc = await Committee.create({
       name: "P9 Committee Beta",
       slug: "p9-beta",
       city: "Howrah",
@@ -224,7 +223,7 @@ describe("Phase 9: Notifications & Communication Center", () => {
     assert.equal(json.success, true);
     assert.equal(json.data.notifications.length, 2);
 
-    const ids = json.data.notifications.map((n: any) => n.id);
+    const ids = json.data.notifications.map((n: { id: string }) => n.id);
     assert.ok(ids.includes(notifA1Id));
     assert.ok(ids.includes(notifA2Id));
     assert.ok(!ids.includes(notifB1Id), "User A must never see User B's notifications");
@@ -397,7 +396,7 @@ describe("Phase 9: Notifications & Communication Center", () => {
 
     assert.equal(betaResp.status, 200);
     const betaJson = await betaResp.json();
-    const betaTitles = (Array.isArray(betaJson.data) ? betaJson.data : []).map((a: any) => a.title);
+    const betaTitles = (Array.isArray(betaJson.data) ? betaJson.data : []).map((a: { title: string }) => a.title);
     assert.ok(!betaTitles.includes("Pujas Starting Soon"), "Alpha announcement must not leak to Beta workspace");
   });
 
@@ -481,7 +480,7 @@ describe("Phase 9: Notifications & Communication Center", () => {
 
   it("13. Payment and donation notifications occur only after confirmed server-side events", async () => {
     // Create a pending donation
-    const donationDoc: any = await Donation.create({
+    const donationDoc = await Donation.create({
       committeeId: committeeA.id,
       donorUserId: userA.id,
       donorName: "User Alpha",

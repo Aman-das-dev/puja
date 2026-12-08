@@ -28,18 +28,15 @@ function testFetch(url: string, options: RequestInit = {}): Promise<Response> {
 
 describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
   let coordinatorA: { id: string; sessionToken: string; email: string };
-  let adminA: { id: string; sessionToken: string; email: string };
   let coordinatorB: { id: string; sessionToken: string; email: string };
   let volunteer1: { id: string; sessionToken: string; email: string };
   let volunteer2: { id: string; sessionToken: string; email: string };
   let regularUser: { id: string; sessionToken: string; email: string };
 
   let committeeA: { id: string; slug: string; name: string };
-  let committeeB: { id: string; slug: string; name: string };
 
   let createdApplicationId: string = "";
   let createdShiftId: string = "";
-  let createdAssignmentId: string = "";
 
   before(async () => {
     if (mongoose.connection.readyState === 0) {
@@ -83,7 +80,6 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
       tokenHash: hashToken(tokenAdminA),
       expiresAt: new Date(Date.now() + 86400000),
     });
-    adminA = { id: docAdminA._id.toString(), sessionToken: tokenAdminA, email: docAdminA.email };
 
     // 2. Create Committee A Volunteer Coordinator
     const docCoordA = await User.create({
@@ -206,7 +202,6 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
       createdBy: docCoordB._id,
       status: "ACTIVE",
     });
-    committeeB = { id: docCommB._id.toString(), slug: docCommB.slug, name: docCommB.name };
 
     // Provision Memberships in Committee A
     await CommitteeMembership.create([
@@ -546,7 +541,6 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
       const data = await res.json();
       assert.equal(data.success, true);
       assert.equal(data.data.volunteerId, volunteer1.id);
-      createdAssignmentId = data.data.id;
 
       // Verify Shift updated
       const updatedShift = await Shift.findById(createdShiftId);
@@ -724,8 +718,6 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
   /* 3. Shift Attendance Tracking                                       */
   /* ------------------------------------------------------------------ */
   describe("Shift Attendance Tracking", () => {
-    let attendanceRecordId = "";
-
     it("14. prevents volunteers from recording or modifying their own attendance", async () => {
       const res = await testFetch(
         `${BASE_URL}/api/workspaces/${committeeA.slug}/shifts/${createdShiftId}/attendance`,
@@ -770,7 +762,6 @@ describe("Phase 6: Volunteer Management & Shift Scheduling", () => {
       const data = await res.json();
       assert.equal(data.success, true);
       assert.equal(data.data.attendanceStatus, "PRESENT");
-      attendanceRecordId = data.data.id;
 
       // Verify audit log
       const audit = await AuditLog.findOne({
